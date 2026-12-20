@@ -147,7 +147,7 @@ final class OverlayView: NSView {
         highlighted = display.windows.first { $0.contains(p) }
         cut(highlighted)
         border.path = highlighted.map { CGPath(roundedRect: $0.insetBy(dx: 1.5, dy: 1.5), cornerWidth: min(10, $0.width / 2 - 1.5), cornerHeight: min(10, $0.height / 2 - 1.5), transform: nil) }
-        border.strokeColor = .hex(0xF17035)
+        border.strokeColor = NSColor.controlAccentColor.cgColor
         border.lineWidth = 3
         showSize(highlighted, at: p)
     }
