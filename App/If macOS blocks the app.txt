@@ -1,0 +1,10 @@
+macOS warns you the first time you open Zealot Snap, because the app is not notarized by Apple.
+
+1. Drag Zealot Snap to Applications.
+2. Open it from Applications. When the warning appears, click Done.
+3. Open System Settings > Privacy & Security and scroll down to Security.
+4. Next to the message about Zealot Snap, click Open Anyway and confirm.
+5. Allow Screen Recording for Zealot Snap when the app asks.
+
+Only do this if you downloaded the app from
+https://github.com/fasterv410/zealotsnap/releases
