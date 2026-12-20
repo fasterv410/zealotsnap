@@ -15,17 +15,13 @@ _Avoid_: Snapshot, overlay, live screen
 _Avoid_: Region, area, crop
 
 **Capture**:
-ผลจากหนึ่ง Selection มีภาพต้นฉบับที่ไม่ถูกแก้เลย พร้อม Annotation และ Crop ของมัน
+ผลจากหนึ่ง Selection แต่งได้จนกว่าจะปิดกรอบ จากนั้นเหลือเป็น Rendered Image
 _Avoid_: Screenshot, shot, image
 
 ### การแต่งภาพ
 
-**Editor**:
-หน้าต่างสำหรับเปิด Capture เดิมจาก History มาแก้ ไม่ใช่การแต่งในกรอบ Selection ทันทีหลังจับภาพ
-_Avoid_: Viewer, canvas
-
 **Annotation**:
-สิ่งที่วางทับ Capture และแก้ไขหรือลบภายหลังได้ ได้แก่ ลูกศร เส้นวาดมือ กรอบ ข้อความ Redaction, Spotlight และ Step
+สิ่งที่วางทับ Capture และแก้ไขหรือลบได้จนกว่าจะปิดกรอบ ได้แก่ ลูกศร เส้นวาดมือ กรอบ ข้อความ Redaction, Spotlight และ Step
 _Avoid_: Markup, drawing, layer
 
 **Redaction**:
@@ -41,19 +37,15 @@ Annotation แบบวงกลมมีเลขลำดับ ใช้บ�
 _Avoid_: Counter, badge, number
 
 **Crop**:
-ขอบเขตของ Capture ที่แสดงผล ไม่นับเป็น Annotation และไม่ตัดภาพต้นฉบับทิ้ง
+ขอบเขตของ Capture ที่แสดงผล ไม่นับเป็น Annotation
 _Avoid_: Trim, resize
 
 ### การเก็บและส่งออก
 
 **Rendered Image**:
-ภาพแบนที่รวม Capture, Crop และ Annotation แล้ว เป็นรูปแบบเดียวที่ออกไปนอกแอพ
+ภาพแบนที่รวม Capture, Crop และ Annotation แล้ว เป็นรูปแบบเดียวที่แอพเก็บและส่งออกนอกแอพ
 _Avoid_: Final image, output, flattened
 
 **History**:
-ชุด Capture ที่แอพเก็บให้อัตโนมัติ แต่ละ Capture มีอายุ 30 วัน
+ชุด Rendered Image ที่แอพเก็บให้อัตโนมัติ แต่ละภาพมีอายุ 30 วัน
 _Avoid_: Library, gallery, saved
-
-**Export**:
-ไฟล์ Rendered Image ที่ผู้ใช้สั่งบันทึกออกไปเอง แอพไม่ติดตามและไม่ลบ
-_Avoid_: Save, download
