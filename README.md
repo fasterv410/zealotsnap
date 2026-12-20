@@ -76,3 +76,9 @@ swift test
 ```bash
 /usr/bin/log show --last 10m --predicate 'subsystem == "com.nonserx.zealot-snap"'
 ```
+
+## License
+
+[MIT](LICENSE) ใช้ แก้ไข fork และแจกจ่ายต่อได้ฟรี รวมถึงเชิงพาณิชย์ ขอแค่เก็บข้อความลิขสิทธิ์ไว้
+
+ถ้า fork ไปแจกเอง ให้เปลี่ยน `com.nonserx.zealot-snap` เป็น bundle ID ของคุณทุกที่ในโปรเจกต์
