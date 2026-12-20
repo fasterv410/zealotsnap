@@ -102,7 +102,7 @@ struct ToolbarView: View {
                 if isPickingColor { palette } else { tools }
             }
             .padding(.horizontal, 10)
-            .frame(width: 451, height: 52)
+            .frame(width: 489, height: 52)
             .background(Color.pill, in: .capsule)
             .overlay(Capsule().strokeBorder(.white.opacity(0.14)).allowsHitTesting(false))
 
@@ -134,8 +134,9 @@ struct ToolbarView: View {
         }
         .help("Color")
         .accessibilityLabel("Color, \(session.ink.rawValue)")
-        ForEach(Tool.allCases.filter { $0 != .crop }, id: \.self, content: toolButton)
+        ForEach(Tool.allCases.filter { $0 != .move && $0 != .crop }, id: \.self, content: toolButton)
         Rectangle().fill(.white.opacity(0.2)).frame(width: 1, height: 20).padding(.horizontal, 6)
+        toolButton(.move)
         toolButton(.crop)
         button("Undo", symbol: "arrow.uturn.backward", enabled: session.undoStack.canUndo) { session.undo() }
         button("Redo", symbol: "arrow.uturn.forward", enabled: session.undoStack.canRedo) { session.redo() }

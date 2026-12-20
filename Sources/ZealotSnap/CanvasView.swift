@@ -134,7 +134,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
 
     override func resetCursorRects() {
         let area = toView(visible).intersection(bounds)
-        addCursorRect(area, cursor: session.tool == nil ? .openHand : session.tool == .text ? .iBeam : .crosshair)
+        addCursorRect(area, cursor: session.tool == nil || session.tool == .move ? .openHand : session.tool == .text ? .iBeam : .crosshair)
     }
 
     override func setFrameSize(_ newSize: NSSize) {
@@ -164,7 +164,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         dragStart = at
         passedSlop = false
 
-        if event.clickCount == 2, let hit = annotation(at: p), case .text = hit.shape {
+        if event.clickCount == 2, session.tool != .move, let hit = annotation(at: p), case .text = hit.shape {
             session.selectedID = hit.id
             beginText(hit)
             return
@@ -182,6 +182,8 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         switch session.tool {
         case .pen: drag = .pen([p])
         case .crop: drag = .crop(from: p)
+        // Also over annotations, which without a tool would move instead.
+        case .move: drag = .frame(from: event.locationInWindow, by: .zero)
         case let tool?: drag = .draw(tool, from: p)
         case nil:
             session.selectedID = annotation(at: p)?.id
@@ -254,7 +256,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         case .box: .box(r)
         case .redaction: .redaction(r)
         case .spotlight: .spotlight(r)
-        case .pen, .text, .step, .crop: nil
+        case .pen, .text, .step, .move, .crop: nil
         }
     }
 

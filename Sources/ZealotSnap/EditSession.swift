@@ -3,7 +3,7 @@ import Observation
 import SnapCore
 
 enum Tool: CaseIterable {
-    case arrow, pen, box, text, redaction, spotlight, step, crop
+    case arrow, pen, box, text, redaction, spotlight, step, move, crop
 
     var name: String {
         switch self {
@@ -14,6 +14,7 @@ enum Tool: CaseIterable {
         case .redaction: "Redaction"
         case .spotlight: "Spotlight"
         case .step: "Step"
+        case .move: "Move frame"
         case .crop: "Crop"
         }
     }
@@ -27,6 +28,7 @@ enum Tool: CaseIterable {
         case .redaction: "eye.slash"
         case .spotlight: "rectangle.inset.filled"
         case .step: "1.circle"
+        case .move: "arrow.up.and.down.and.arrow.left.and.right"
         case .crop: "crop"
         }
     }
@@ -120,8 +122,6 @@ final class EditSession {
         next.annotations.removeAll { $0.id == id }
         commit(next)
     }
-
-    func setCrop(_ rect: CGRect) { commit(edits.cropped(to: rect, of: bounds)) }
 
     /// Also recolors the selected annotation.
     func setInk(_ value: Ink) {

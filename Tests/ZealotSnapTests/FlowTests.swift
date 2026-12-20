@@ -295,6 +295,18 @@ import Testing
         #expect(pixel(try saved(), 0, 0) == expected(200, 240))
     }
 
+    @Test func moveToolDragsTheFrameEvenFromAnAnnotation() throws {
+        let view = present()
+        drag(CGPoint(x: 100, y: 120), CGPoint(x: 300, y: 270), in: view)
+        let session = model.overlay!.session!
+        session.add(.redaction(CGRect(x: 100, y: 100, width: 200, height: 100)))
+        session.tool = .move
+        dragFrame(from: CGPoint(x: 200, y: 195), by: CGSize(width: 20, height: 10), in: view)
+        #expect(session.area.origin == CGPoint(x: 240, y: 260))
+        #expect(session.edits.annotations.map(\.shape) == [.redaction(CGRect(x: 60, y: 80, width: 200, height: 100))])
+        #expect(session.tool == .move && session.selected == nil)
+    }
+
     @Test func redactionStaysOnItsContentWhenTheFrameMoves() async throws {
         let view = present()
         drag(CGPoint(x: 100, y: 120), CGPoint(x: 300, y: 270), in: view)
@@ -315,7 +327,7 @@ import Testing
         let view = present()
         drag(CGPoint(x: 100, y: 120), CGPoint(x: 300, y: 270), in: view)
         let session = model.overlay!.session!
-        session.setCrop(CGRect(x: 100, y: 100, width: 200, height: 100))
+        session.commit(session.edits.cropped(to: CGRect(x: 100, y: 100, width: 200, height: 100), of: session.bounds))
         model.overlay!.canvas!.refresh()
         dragFrame(from: CGPoint(x: 200, y: 190), by: CGSize(width: -900, height: 900), in: view)
         await settle()
@@ -452,6 +464,7 @@ import Testing
         session.add(.redaction(CGRect(x: 20, y: 20, width: 200, height: 200)))
         model.stop()
         #expect(pixel(try saved(), 50, 50) == [0, 0, 0])
+        #expect(pixel(try #require(pasted()), 50, 50) == [0, 0, 0])
     }
 
     // MARK: Small pieces
