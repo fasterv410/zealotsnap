@@ -7,8 +7,9 @@ extension Color {
     static let panel = Color(hex: 0x242221)
     static let raised = Color(hex: 0x322F2E)
     static let canvas = Color(hex: 0x171514)
-    static let accent = Color(hex: 0xF17035)
-    static let onAccent = Color(hex: 0x1A1817)
+    /// The orange of Claude.
+    static let accent = Color(hex: 0xD97757)
+    static let ink = Color(hex: 0x1A1817)
     static let success = Color(hex: 0x4CC38A)
     static let danger = Color(hex: 0xFF8A7F)
     static let secondaryText = Color.white.opacity(0.7)
@@ -22,7 +23,7 @@ struct PillButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(kind == .primary ? Color.onAccent : kind == .danger ? .danger : .white)
+            .foregroundStyle(kind == .danger ? Color.danger : .white)
             .padding(.horizontal, 14)
             .frame(height: 30)
             .background(kind == .primary ? Color.accent : .white.opacity(0.13), in: .capsule)
@@ -109,9 +110,9 @@ struct ToolbarView: View {
             Button(action: onCopy) {
                 Image(systemName: "square.on.square")
                     .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(Color.onAccent)
+                    .foregroundStyle(Color.ink)
                     .frame(width: 50, height: 50)
-                    .overlay(Circle().strokeBorder(Color.onAccent, lineWidth: 2))
+                    .overlay(Circle().strokeBorder(Color.ink, lineWidth: 2))
                     .frame(width: 60, height: 60)
                     .background(.white, in: .circle)
                     .contentShape(.circle)
