@@ -20,7 +20,7 @@ Works on Apple silicon and Intel Macs.
 
 If you would rather not do step 4, build the app from source instead.
 
-To update, quit the app, drag the new version over the old one and repeat step 4. If capturing stops working, remove Zealot Snap from the Screen Recording list and allow it again.
+To update, quit the app, drag the new version over the old one and repeat step 4. When you come from version 1.3 or earlier, or from your own build, also select Zealot Snap in the Screen Recording list, click the minus button and allow it again.
 
 ### Build from source
 

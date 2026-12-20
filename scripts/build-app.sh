@@ -3,7 +3,9 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-identity=$(security find-identity -v -p codesigning | awk '/Apple Development/ { print $2; exit }')
+# The release certificate comes first, so a local build and a download share the Screen Recording permission.
+identity=$(security find-identity -p codesigning | awk '/"Zealot Snap"/ { print $2; exit }')
+[ -n "$identity" ] || identity=$(security find-identity -v -p codesigning | awk '/Apple Development/ { print $2; exit }')
 [ -n "$identity" ] || { echo "No Apple Development certificate found. Screen Recording permission would reset on every build." >&2; exit 1; }
 
 swift build -c release --product ZealotSnap
