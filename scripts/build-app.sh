@@ -12,6 +12,9 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$(swift build -c release --show-bin-path)/ZealotSnap" "$app/Contents/MacOS/"
 cp App/Info.plist "$app/Contents/"
+# The build number and source folder let About > Check for updates compare with newer commits. Same paths as Update.paths.
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $(git rev-list --count HEAD -- Sources App Package.swift)" \
+  -c "Add :ZSSource string $PWD" "$app/Contents/Info.plist"
 cp App/AppIcon.icns "$app/Contents/Resources/"
 codesign --force --options runtime --timestamp=none --sign "$identity" "$app"
 codesign --verify --strict "$app"

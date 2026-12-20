@@ -456,6 +456,31 @@ import Testing
 
     // MARK: Small pieces
 
+    @Test func updateCheckCountsOnlyCommitsThatChangeTheApp() throws {
+        let repo = base.appending(path: "repo $(x)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: repo.appending(path: "Sources"), withIntermediateDirectories: true)
+        #expect(Update.status(installed: 1, source: repo.path) == .unknown, "not a repository")
+        func git(_ arguments: String...) throws {
+            let p = Process()
+            p.executableURL = URL(filePath: "/usr/bin/git")
+            p.arguments = ["-C", repo.path, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"] + arguments
+            p.standardOutput = FileHandle.nullDevice
+            try p.run()
+            p.waitUntilExit()
+        }
+        func commit(_ file: String) throws {
+            try Data(UUID().uuidString.utf8).write(to: repo.appending(path: file))
+            try git("add", "."); try git("commit", "-qm", "x")
+        }
+        try git("init", "-q")
+        try commit("Sources/a.swift")
+        try commit("README.md")
+        #expect(Update.status(installed: 1, source: repo.path) == .current)
+        try commit("Sources/a.swift")
+        #expect(Update.status(installed: 1, source: repo.path) == .available(build: 2))
+        #expect(Update.status(installed: 1, source: "/nowhere") == .unknown)
+    }
+
     @Test func shortcuts() {
         #expect(Shortcut.standard.title == "⇧⌘2" && !Shortcut.standard.isUsedByMacOS)
         #expect(Shortcut(event: key(0)) == nil && Shortcut(event: key(0, .shift)) == nil)

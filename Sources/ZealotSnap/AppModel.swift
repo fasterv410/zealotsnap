@@ -296,7 +296,7 @@ final class AppModel {
 
     // MARK: Windows
 
-    func showSettings() { showWindow("Settings", size: CGSize(width: 580, height: 374)) { SettingsView(model: self) } }
+    func showSettings() { showWindow("Settings", size: CGSize(width: 580, height: 410)) { SettingsView(model: self) } }
     func showPermission() { showWindow("Zealot Snap", size: CGSize(width: 480, height: 482)) { PermissionView(model: self) } }
     func closePermission() { windows["Zealot Snap"]?.close() }
 

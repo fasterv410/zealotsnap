@@ -3,7 +3,10 @@ import SnapCore
 import SwiftUI
 
 struct SettingsView: View {
+    enum Tab: String, CaseIterable { case general = "General", about = "About" }
+
     let model: AppModel
+    @State var tab = Tab.general
     @State private var opensAtLogin = false
     @State private var loginProblem: String?
     @State private var usage: (count: Int, bytes: Int) = (0, 0)
@@ -13,46 +16,23 @@ struct SettingsView: View {
     @State private var recordingProblem: String?
 
     var body: some View {
-        VStack(spacing: 14) {
-            group {
-                row("Capture shortcut", model.shortcutProblem ?? recordingProblem ?? "Works in every app", isProblem: model.shortcutProblem != nil || recordingProblem != nil) {
-                    if monitor != nil {
-                        Text("Press new keys").foregroundStyle(Color.secondaryText)
-                        Button("Cancel", action: stopRecording).buttonStyle(PillButton())
-                    } else {
-                        ForEach(model.shortcut.keys, id: \.self) { KeyCap(label: $0) }
-                        Button("Change", action: record).buttonStyle(PillButton()).padding(.leading, 4)
-                    }
-                }
-                Rectangle().fill(.white.opacity(0.12)).frame(height: 1)
-                row("Open at login", loginProblem ?? "Start Zealot Snap when you log in", isProblem: loginProblem != nil) {
-                    Toggle("Open at login", isOn: Binding(get: { opensAtLogin }, set: setLogin))
-                        .toggleStyle(.switch)
-                        .labelsHidden()
-                        .tint(.accent)
-                }
+        VStack(spacing: 16) {
+            Picker("Section", selection: $tab) {
+                ForEach(Tab.allCases, id: \.self) { Text($0.rawValue) }
             }
-            group {
-                row("History", "\(usage.count) \(usage.count == 1 ? "capture" : "captures"), \(Int64(usage.bytes).formatted(.byteCount(style: .file))). Deleted after 30 days") {
-                    Button("Open folder", action: model.openFolder).buttonStyle(PillButton())
-                    Button("Clear") { isConfirmingClear = true }.buttonStyle(PillButton(kind: .danger)).disabled(usage.count == 0)
-                }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(width: 220)
+            switch tab {
+            case .general: general
+            case .about: AboutView(model: model)
             }
-            group {
-                row("Screen recording", "Needed to take screenshots") {
-                    if isAllowed {
-                        Image(systemName: "checkmark").foregroundStyle(Color.success)
-                        Text("Allowed").fontWeight(.semibold)
-                    } else {
-                        Button("Allow", action: model.showPermission).buttonStyle(PillButton(kind: .primary))
-                    }
-                }
-            }
+            Spacer(minLength: 0)
         }
         .font(.system(size: 13))
         .foregroundStyle(.white)
         .padding(EdgeInsets(top: 8, leading: 20, bottom: 24, trailing: 20))
-        .frame(width: 580)
+        .frame(width: 580, height: 410)
         .background(Color.panel)
         .onAppear(perform: refresh)
         .onChange(of: model.records) { refresh() }
@@ -65,20 +45,43 @@ struct SettingsView: View {
         }
     }
 
-    private func group(@ViewBuilder content: () -> some View) -> some View {
-        VStack(spacing: 0, content: content).padding(.horizontal, 16).background(Color.raised, in: .rect(cornerRadius: 12))
-    }
-
-    private func row(_ title: String, _ detail: String, isProblem: Bool = false, @ViewBuilder control: () -> some View) -> some View {
-        HStack(spacing: 6) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).fontWeight(.semibold)
-                Text(detail).font(.system(size: 12)).foregroundStyle(isProblem ? Color.danger : .secondaryText)
+    private var general: some View {
+        VStack(spacing: 14) {
+            SettingsGroup {
+                SettingsRow("Capture shortcut", model.shortcutProblem ?? recordingProblem ?? "Works in every app", isProblem: model.shortcutProblem != nil || recordingProblem != nil) {
+                    if monitor != nil {
+                        Text("Press new keys").foregroundStyle(Color.secondaryText)
+                        Button("Cancel", action: stopRecording).buttonStyle(PillButton())
+                    } else {
+                        ForEach(model.shortcut.keys, id: \.self) { KeyCap(label: $0) }
+                        Button("Change", action: record).buttonStyle(PillButton()).padding(.leading, 4)
+                    }
+                }
+                Rectangle().fill(.white.opacity(0.12)).frame(height: 1)
+                SettingsRow("Open at login", loginProblem ?? "Start Zealot Snap when you log in", isProblem: loginProblem != nil) {
+                    Toggle("Open at login", isOn: Binding(get: { opensAtLogin }, set: setLogin))
+                        .toggleStyle(.switch)
+                        .labelsHidden()
+                        .tint(.accent)
+                }
             }
-            Spacer()
-            control()
+            SettingsGroup {
+                SettingsRow("History", "\(usage.count) \(usage.count == 1 ? "capture" : "captures"), \(Int64(usage.bytes).formatted(.byteCount(style: .file))). Deleted after 30 days") {
+                    Button("Open folder", action: model.openFolder).buttonStyle(PillButton())
+                    Button("Clear") { isConfirmingClear = true }.buttonStyle(PillButton(kind: .danger)).disabled(usage.count == 0)
+                }
+            }
+            SettingsGroup {
+                SettingsRow("Screen recording", "Needed to take screenshots") {
+                    if isAllowed {
+                        Image(systemName: "checkmark").foregroundStyle(Color.success)
+                        Text("Allowed").fontWeight(.semibold)
+                    } else {
+                        Button("Allow", action: model.showPermission).buttonStyle(PillButton(kind: .primary))
+                    }
+                }
+            }
         }
-        .padding(.vertical, 14)
     }
 
     private func refresh() {
@@ -124,6 +127,40 @@ struct SettingsView: View {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
         recordingProblem = nil
+    }
+}
+
+struct SettingsGroup<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(spacing: 0) { content }.padding(.horizontal, 16).background(Color.raised, in: .rect(cornerRadius: 12))
+    }
+}
+
+struct SettingsRow<Control: View>: View {
+    let title: String
+    let detail: String
+    let isProblem: Bool
+    let control: Control
+
+    init(_ title: String, _ detail: String, isProblem: Bool = false, @ViewBuilder control: () -> Control) {
+        self.title = title
+        self.detail = detail
+        self.isProblem = isProblem
+        self.control = control()
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).fontWeight(.semibold)
+                Text(detail).font(.system(size: 12)).foregroundStyle(isProblem ? Color.danger : .secondaryText)
+            }
+            Spacer()
+            control
+        }
+        .padding(.vertical, 14)
     }
 }
 
