@@ -18,7 +18,8 @@ final class AppModel {
         let image: CGImage
     }
 
-    static let menuLimit = 12
+    /// Thumbnails kept ready, so the top of the menu shows at once.
+    static let preloaded = 12
 
     @ObservationIgnored private(set) var overlay: Overlay?
     @ObservationIgnored private var freezeStart: ContinuousClock.Instant?
@@ -26,6 +27,8 @@ final class AppModel {
     @ObservationIgnored private var hotKey: HotKey?
     /// Thumbnails on their way, so a reload does not start them again.
     @ObservationIgnored private var drawing: [String: Date] = [:]
+    /// Captures scrolled into view in the menu.
+    @ObservationIgnored private var visible: Set<String> = []
     @ObservationIgnored private var purgeTimer: Timer?
     @ObservationIgnored private let hud = HUD()
     @ObservationIgnored private var windows: [String: NSWindow] = [:]
@@ -259,12 +262,24 @@ final class AppModel {
             let records = store.records()
             DispatchQueue.main.async {
                 self.records = records
-                let shown = records.prefix(Self.menuLimit)
-                self.thumbnails = self.thumbnails.filter { key, _ in shown.contains { $0.id == key } }
-                for record in shown where self.thumbnails[record.id]?.modifiedAt != record.modifiedAt && self.drawing[record.id] != record.modifiedAt {
-                    self.makeThumbnail(record)
-                }
+                self.updateThumbnails()
             }
+        }
+    }
+
+    /// Called as the menu scrolls. Thumbnails out of view are dropped, so a long History does not fill the memory.
+    func setVisible(_ record: CaptureRecord, _ isVisible: Bool) {
+        if isVisible { visible.insert(record.id) } else { visible.remove(record.id) }
+        updateThumbnails()
+    }
+
+    private func updateThumbnails() {
+        let shown = records.enumerated().filter { $0.offset < Self.preloaded || visible.contains($0.element.id) }.map(\.element)
+        let ids = Set(shown.map(\.id))
+        if thumbnails.keys.contains(where: { !ids.contains($0) }) { thumbnails = thumbnails.filter { ids.contains($0.key) } }
+        drawing = drawing.filter { ids.contains($0.key) }
+        for record in shown where thumbnails[record.id]?.modifiedAt != record.modifiedAt && drawing[record.id] != record.modifiedAt {
+            makeThumbnail(record)
         }
     }
 
@@ -272,9 +287,12 @@ final class AppModel {
         let url = store.url(record.id)
         drawing[record.id] = record.modifiedAt
         thumbnailQueue.async {
+            // Scrolled past before its turn came.
+            guard DispatchQueue.main.sync(execute: { self.drawing[record.id] == record.modifiedAt }) else { return }
             let small = PNG.decode(url).flatMap { Renderer.render($0.image, edits: Edits(), scale: $0.scale, maxPixel: 480) }
             DispatchQueue.main.async {
-                if self.drawing[record.id] == record.modifiedAt { self.drawing[record.id] = nil }
+                guard self.drawing[record.id] == record.modifiedAt else { return }
+                self.drawing[record.id] = nil
                 guard let small, self.records.contains(record) else { return }
                 self.thumbnails[record.id] = Thumbnail(modifiedAt: record.modifiedAt, image: small)
             }

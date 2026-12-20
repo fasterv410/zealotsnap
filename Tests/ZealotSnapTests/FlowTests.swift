@@ -493,6 +493,27 @@ import Testing
         try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
     }
 
+    @Test func menuListsEverythingNewestFirstAndLoadsThumbnailsInView() async throws {
+        let png = try #require(PNG.encode(present().display.image, scale: 2)), now = Date()
+        model.overlay!.onCancel()
+        for i in 0..<40 {
+            let date = now.addingTimeInterval(-Double(i) * 60)
+            try model.store.save(png, as: model.store.newID(at: date), createdAt: date)
+        }
+        func wait(_ done: () -> Bool) async { for _ in 0..<100 where !done() { try? await Task.sleep(for: .milliseconds(50)) } }
+        model.reload()
+        await wait { model.thumbnails.count == AppModel.preloaded }
+        #expect(model.records.count == 40 && model.records.map(\.createdAt) == model.records.map(\.createdAt).sorted(by: >))
+        #expect(Set(model.thumbnails.keys) == Set(model.records.prefix(AppModel.preloaded).map(\.id)))
+
+        let old = model.records[30]
+        model.setVisible(old, true)
+        await wait { model.thumbnails[old.id] != nil }
+        #expect(model.thumbnails[old.id] != nil)
+        model.setVisible(old, false)
+        #expect(model.thumbnails.count == AppModel.preloaded)
+    }
+
     @Test func quittingWhileEditingKeepsTheEdits() throws {
         let (session, _) = editing()
         session.add(.redaction(CGRect(x: 20, y: 20, width: 200, height: 200)))

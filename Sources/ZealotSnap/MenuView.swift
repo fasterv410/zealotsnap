@@ -25,12 +25,7 @@ struct MenuView: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 16)
             } else {
-                LazyVGrid(columns: Array(repeating: GridItem(.fixed(112), spacing: 10), count: 3), spacing: 10) {
-                    ForEach(model.records.prefix(AppModel.menuLimit)) { record in
-                        HistoryCell(model: model, record: record) { dismiss() }
-                    }
-                }
-                .padding(.horizontal, 12)
+                history
             }
             divider
             MenuRow(title: "Open folder", symbol: "folder") {
@@ -50,6 +45,30 @@ struct MenuView: View {
         .background(Color.panel)
         .environment(\.colorScheme, .dark)
         .onAppear { model.reload() }
+    }
+
+    /// Newest first. Part of the fourth row shows, as a sign that there is more below.
+    private var history: some View {
+        let rows = CGFloat((model.records.count + 2) / 3)
+        return ScrollViewReader { scroll in
+            ScrollView {
+                // A lazy grid cannot scroll to a cell it has not laid out, so the top has its own mark.
+                Color.clear.frame(height: 0).id("top")
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(112), spacing: 10), count: 3), spacing: 10) {
+                    ForEach(model.records) { record in
+                        HistoryCell(model: model, record: record) { dismiss() }
+                            .onAppear { model.setVisible(record, true) }
+                            .onDisappear { model.setVisible(record, false) }
+                    }
+                }
+                .padding(.horizontal, 12)
+            }
+            .frame(height: min(rows * (HistoryCell.height + 10) - 10, 3 * (HistoryCell.height + 10) + 40))
+            // With a mouse the bar would take width from the grid.
+            .scrollIndicators(.never)
+            .onChange(of: model.records.first?.id) { scroll.scrollTo("top", anchor: .top) }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in scroll.scrollTo("top", anchor: .top) }
+        }
     }
 
     private var divider: some View {
@@ -83,6 +102,8 @@ private struct MenuRow: View {
 }
 
 struct HistoryCell: View {
+    static let height: CGFloat = 93
+
     let model: AppModel
     let record: CaptureRecord
     let dismiss: () -> Void
@@ -102,7 +123,7 @@ struct HistoryCell: View {
             .overlay { if isHovered { actions } }
             .clipShape(.rect(cornerRadius: 6))
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(isHovered ? Color.accent : .white.opacity(0.1), lineWidth: isHovered ? 2 : 1))
-            Text(Self.label(record.createdAt)).font(.system(size: 12)).foregroundStyle(Color.secondaryText)
+            Text(Self.label(record.createdAt)).font(.system(size: 12)).foregroundStyle(Color.secondaryText).frame(height: 16)
         }
         .contentShape(.rect)
         .onHover {
