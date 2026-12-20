@@ -1,11 +1,14 @@
 import SnapCore
 import SwiftUI
 
-/// The app is installed from its source folder, so an update is a newer commit there. Nothing goes over the network.
+/// When built from source, an update is a newer commit in the source folder. A downloaded app opens the download page
+/// in the browser instead. The app itself never uses the network.
 enum Update {
     enum Status: Equatable {
         case current, available(build: Int), unknown
     }
+
+    static let downloads = URL(string: "https://github.com/fasterv410/zealotsnap/releases/latest")!
 
     /// What a build contains. Commits that only touch docs or tests are not updates.
     nonisolated static let paths = ["Sources", "App", "Package.swift"]
@@ -70,7 +73,7 @@ struct AboutView: View {
 
     private var message: String {
         switch status {
-        case nil: "Compares this app with its source folder"
+        case nil: Update.source == nil ? "Opens the download page in your browser" : "Compares this app with its source folder"
         case .current: "You have the latest version"
         case .available(let build): "Build \(build) is ready. Run scripts/build-app.sh --install"
         case .unknown: "Could not read the source folder"
@@ -78,6 +81,10 @@ struct AboutView: View {
     }
 
     private func check() {
+        guard Update.source != nil else {
+            NSWorkspace.shared.open(Update.downloads)
+            return
+        }
         isChecking = true
         Task {
             status = await Update.check()
