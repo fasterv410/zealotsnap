@@ -388,7 +388,7 @@ import Testing
         await settle()
         await settle()
         #expect(pixel(try saved(), 50, 50) == [0, 0, 0])
-        #expect(pixel(try #require(pasted()), 50, 50) != [0, 0, 0], "Esc leaves the clipboard alone")
+        #expect(pixel(try #require(pasted()), 50, 50) == [0, 0, 0], "the clipboard never keeps what was redacted")
 
         let record = try #require(model.records.first)
         let url = try #require(model.dragFile(record))
@@ -401,6 +401,50 @@ import Testing
         model.delete(record)
         await settle()
         #expect(model.store.records().isEmpty)
+    }
+
+    @Test func pastesIntoATextViewAtItsRealSize() async throws {
+        _ = editing()
+        await settle()
+        let text = NSTextView(frame: CGRect(x: 0, y: 0, width: 600, height: 600))
+        text.isRichText = true
+        text.importsGraphics = true
+        #expect(text.readSelection(from: pasteboard))
+        let attachment = try #require(text.textStorage?.attribute(.attachment, at: 0, effectiveRange: nil) as? NSTextAttachment)
+        let image = try #require(attachment.image ?? attachment.fileWrapper?.regularFileContents.flatMap { NSImage(data: $0) })
+        #expect(image.size == CGSize(width: 400, height: 300))
+    }
+
+    @Test func overlayTakesKeysWithoutActivatingTheApp() throws {
+        let wasActive = NSApp.isActive
+        let window = try #require(present().window as? OverlayPanel)
+        #expect(window.styleMask.contains(.nonactivatingPanel) && window.canBecomeKey && NSApp.isActive == wasActive)
+    }
+
+    @Test func typesThaiThroughTheInputSystem() throws {
+        let (session, canvas) = editing()
+        session.tool = .text
+        click(at(50, 50), in: canvas)
+        let editor = try #require(canvas.window?.firstResponder as? NSTextView)
+        for part in ["ก", "ด", "ที่", "นี้"] { editor.insertText(part, replacementRange: NSRange(location: NSNotFound, length: 0)) }
+        // Text still being composed by an input method is kept too.
+        editor.setMarkedText("ครับ", selectedRange: NSRange(location: 4, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        canvas.endText()
+        guard case .text(_, let string)? = session.edits.annotations.first?.shape else { Issue.record("no text"); return }
+        #expect(string == "กดที่นี้ครับ")
+    }
+
+    @Test func dragOffersAPNGFile() async throws {
+        let (_, canvas) = editing()
+        canvas.keyDown(with: key(Key.escape))
+        await settle()
+        await settle()
+        let record = try #require(model.records.first), url = try #require(model.dragFile(record))
+        let provider = NSItemProvider(object: url as NSURL)
+        #expect(provider.hasItemConformingToTypeIdentifier("public.file-url"))
+        let received: URL? = await withCheckedContinuation { c in _ = provider.loadObject(ofClass: URL.self) { url, _ in c.resume(returning: url) } }
+        #expect(try Data(contentsOf: #require(received)) == Data(contentsOf: model.store.url(record.id)))
+        try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
     }
 
     @Test func quittingWhileEditingKeepsTheEdits() throws {

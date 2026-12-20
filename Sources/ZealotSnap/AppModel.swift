@@ -158,11 +158,14 @@ final class AppModel {
         guard !isClosing else { return }
         isClosing = true
         overlay?.canvas?.endText()
-        let session = overlay?.session, isExposed = session?.isClipboardMissingRedaction == true
+        let session = overlay?.session
+        // Something redacted must not be pasted in the clear, so this is the one case where Esc copies.
+        if let session, session.isClipboardMissingRedaction {
+            return copy(session, message: "Copied with redaction") { self.closeOverlay() }
+        }
         afterWork {
             self.closeOverlay()
             if let session { self.save(session) }
-            if isExposed { self.hud.show("The clipboard still has the image without redaction", isError: true) }
         }
     }
 
