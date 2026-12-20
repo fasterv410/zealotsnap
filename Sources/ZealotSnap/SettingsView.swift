@@ -63,12 +63,14 @@ struct SettingsView: View {
                     Toggle("Capture sound", isOn: $playsSound)
                         .toggleStyle(.switch)
                         .labelsHidden()
+                        .tint(.accent)
                 }
                 Rectangle().fill(.white.opacity(0.12)).frame(height: 1)
                 SettingsRow("Open at login", loginProblem ?? "Start Zealot Snap when you log in", isProblem: loginProblem != nil) {
                     Toggle("Open at login", isOn: Binding(get: { opensAtLogin }, set: setLogin))
                         .toggleStyle(.switch)
                         .labelsHidden()
+                        .tint(.accent)
                 }
             }
             SettingsGroup {
