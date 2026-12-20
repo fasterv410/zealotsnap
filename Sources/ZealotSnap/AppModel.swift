@@ -59,7 +59,14 @@ final class AppModel {
 
     func stop() {
         overlay?.canvas?.endText()
-        if let session = overlay?.session { save(session) }
+        if let session = overlay?.session {
+            // The app is quitting, so this cannot wait for the queue as Esc does.
+            if session.isClipboardMissingRedaction,
+               let png = Renderer.render(session.image, edits: session.edits, scale: session.scale).flatMap({ PNG.encode($0, scale: session.scale) }) {
+                copy(png)
+            }
+            save(session)
+        }
         work.sync {}
     }
 

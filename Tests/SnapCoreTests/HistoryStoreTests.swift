@@ -71,11 +71,26 @@ import Testing
         #expect(files.fileExists(atPath: target.path))
     }
 
-    @Test func fileDatesDoNotMatterAndRenamedFilesStay() throws {
+    @Test func fileDatesDoNotMatter() throws {
         let id = try add()
         try files.setAttributes([.creationDate: Date.distantPast, .modificationDate: Date.distantPast], ofItemAtPath: store.url(id).path)
-        try files.moveItem(at: store.url(id), to: store.url("ใบเสร็จ.png"))
-        #expect(store.purge().isEmpty && store.records().map(\.id) == ["ใบเสร็จ.png"])
+        #expect(store.purge().isEmpty && store.records().map(\.id) == [id])
+    }
+
+    @Test func renamedAndDuplicatedCapturesAreKept() throws {
+        let id = try add(age: 40 * day), kept: Set = ["ใบเสร็จ.png", "copy.png"]
+        try files.copyItem(at: store.url(id), to: store.url("copy.png"))
+        try files.copyItem(at: store.url(id), to: store.url("ใบเสร็จ.png"))
+        #expect(store.purge() == [id])
+        try store.clear()
+        #expect(Set(try files.contentsOfDirectory(atPath: store.root.path)) == kept)
+    }
+
+    @Test func draftsLeftByACrashAreRemoved() throws {
+        let id = try add(age: 2 * 3600)
+        try files.copyItem(at: store.url(id), to: store.url(".draft-x.png"))
+        store.purge()
+        #expect(try files.contentsOfDirectory(atPath: store.root.path) == [id])
     }
 
     @Test func failedSaveLeavesNothing() throws {

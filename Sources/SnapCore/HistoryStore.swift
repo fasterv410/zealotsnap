@@ -7,8 +7,9 @@ public struct CaptureRecord: Identifiable, Equatable, Sendable {
     public let modifiedAt: Date
 }
 
-/// A folder of flat PNG files. Files the app wrote carry their capture time in an extended attribute,
-/// so anything else the user keeps in the folder is never listed, replaced or deleted.
+/// A folder of flat PNG files. Files the app wrote carry their capture time and name in an extended
+/// attribute, so anything else in the folder is never listed, replaced or deleted. That includes a capture the
+/// user renamed or duplicated to keep.
 public struct HistoryStore: Sendable {
     public static let lifetime: TimeInterval = 30 * 24 * 60 * 60
     static let attribute = "com.nonserx.zealot-snap.captured"
@@ -51,7 +52,7 @@ public struct HistoryStore: Sendable {
         let draft = url(".draft-\(UUID().uuidString).png")
         do {
             try png.write(to: draft)
-            try Self.mark(draft, createdAt)
+            try Self.mark(draft, createdAt, as: id)
             guard rename(draft.path, target.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         } catch {
             try? files.removeItem(at: draft)
@@ -72,7 +73,7 @@ public struct HistoryStore: Sendable {
     @discardableResult
     public func purge(now: Date = Date(), keeping open: String? = nil) -> [String] {
         for name in names() where name.hasPrefix(".draft-") {
-            if let date = Self.captured(url(name)), now.timeIntervalSince(date) > 3600 { try? delete(name) }
+            if let date = Self.attribute(of: url(name))?.date, now.timeIntervalSince(date) > 3600 { try? FileManager.default.removeItem(at: url(name)) }
         }
         return records().filter { $0.id != open && now.timeIntervalSince($0.createdAt) > Self.lifetime }.map(\.id).filter { (try? delete($0)) != nil }
     }
@@ -97,17 +98,23 @@ public struct HistoryStore: Sendable {
 
     // MARK: Extended attribute
 
-    private static func mark(_ url: URL, _ date: Date) throws {
-        let value = Data(String(date.timeIntervalSince1970).utf8)
+    private static func mark(_ url: URL, _ date: Date, as name: String) throws {
+        let value = Data("\(date.timeIntervalSince1970)/\(name)".utf8)
         let status = value.withUnsafeBytes { setxattr(url.path, attribute, $0.baseAddress, $0.count, 0, XATTR_NOFOLLOW) }
         guard status == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
     }
 
     /// When the app captured this file, or nil if the file is not the app's.
     static func captured(_ url: URL) -> Date? {
-        var buffer = [UInt8](repeating: 0, count: 64)
+        attribute(of: url).flatMap { $0.name == url.lastPathComponent ? $0.date : nil }
+    }
+
+    private static func attribute(of url: URL) -> (date: Date, name: String)? {
+        var buffer = [UInt8](repeating: 0, count: 512)
         let count = getxattr(url.path, attribute, &buffer, buffer.count, 0, XATTR_NOFOLLOW)
         guard count > 0 else { return nil }
-        return Double(String(decoding: buffer.prefix(count), as: UTF8.self)).map(Date.init(timeIntervalSince1970:))
+        let parts = String(decoding: buffer.prefix(count), as: UTF8.self).split(separator: "/", maxSplits: 1)
+        guard parts.count == 2, let time = Double(parts[0]) else { return nil }
+        return (Date(timeIntervalSince1970: time), String(parts[1]))
     }
 }
