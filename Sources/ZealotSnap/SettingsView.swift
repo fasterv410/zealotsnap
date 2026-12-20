@@ -197,12 +197,19 @@ struct PermissionView: View {
             .padding(16)
             .frame(width: 398, alignment: .leading)
             .background(Color.raised, in: .rect(cornerRadius: 12))
+            // macOS ties the permission to the app's signature, so the switch stays on but does nothing after an update.
+            Text("Already on? Select Zealot Snap in the list, click the minus button, then start again from step 1.")
+                .font(.system(size: 13))
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.white.opacity(0.75))
+                .padding(.top, 16)
             HStack(spacing: 10) {
                 Button("Not now", action: model.closePermission).buttonStyle(PillButton())
                 Button("Open System Settings", action: open).buttonStyle(PillButton(kind: .primary)).keyboardShortcut(.defaultAction)
             }
             .padding(.top, 24)
         }
+        .fixedSize(horizontal: false, vertical: true)
         .font(.system(size: 14))
         .foregroundStyle(.white)
         .padding(EdgeInsets(top: 16, leading: 40, bottom: 32, trailing: 40))
