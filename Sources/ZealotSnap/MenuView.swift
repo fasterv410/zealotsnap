@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The menu in Liquid Glass, with an arrow that points at the menu bar icon.
 struct MenuBubble: View {
-    static let radius: CGFloat = 32
+    static let radius: CGFloat = 22
     /// Room for the shadow.
     static let margin: CGFloat = 32
     /// The height is a first guess, until the content is laid out.
