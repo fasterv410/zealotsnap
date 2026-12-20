@@ -36,7 +36,7 @@ struct Shortcut: Codable, Equatable {
     var keyCode: UInt16
     var modifiers: UInt
 
-    static let standard = Shortcut(keyCode: UInt16(kVK_ANSI_2), modifiers: NSEvent.ModifierFlags([.command, .shift]).rawValue)
+    static let standard = Shortcut(keyCode: UInt16(kVK_ANSI_1), modifiers: NSEvent.ModifierFlags([.command, .shift]).rawValue)
     private static let defaultsKey = "shortcut"
 
     init(keyCode: UInt16, modifiers: UInt) {

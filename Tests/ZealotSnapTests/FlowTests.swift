@@ -530,7 +530,7 @@ import Testing
     }
 
     @Test func shortcuts() {
-        #expect(Shortcut.standard.title == "⇧⌘2" && !Shortcut.standard.isUsedByMacOS)
+        #expect(Shortcut.standard.title == "⇧⌘1" && !Shortcut.standard.isUsedByMacOS)
         #expect(Shortcut(event: key(0)) == nil && Shortcut(event: key(0, .shift)) == nil)
         #expect(Shortcut(event: key(0, .option))?.title == "⌥A")
         #expect(Shortcut(event: key(96))?.title == "F5")
