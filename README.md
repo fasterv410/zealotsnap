@@ -1,26 +1,26 @@
 # Zealot Snap
 
-แอพจับภาพหน้าจอบน menu bar สำหรับ macOS 15 ขึ้นไป กด `⇧⌘1` เลือกส่วนที่ต้องการ แล้ว paste ได้ทันที แต่งภาพต่อได้ในกรอบเดียวกัน แอพไม่ต่อเน็ต และภาพอยู่ในเครื่องเท่านั้น
+A menu bar screenshot app for macOS 15 and later. Press `⇧⌘1`, pick what you want, and paste. You can mark up the image right inside the frame you captured. The app never connects to the internet, and your images stay on your Mac.
 
-![แต่งภาพในกรอบที่จับ มีลูกศร ข้อความ กรอบ ตัวเลขลำดับ และแถบปิดข้อมูล](docs/images/edit.png)
+![Marking up a capture with an arrow, text, a box, numbered steps and redaction](docs/images/edit.png)
 
-## ติดตั้ง
+## Install
 
-ใช้ได้ทั้ง Mac ชิป Apple และ Intel
+Works on Apple silicon and Intel Macs.
 
-1. ดาวน์โหลดไฟล์ `.dmg` จาก [Releases](https://github.com/fasterv410/zealotsnap/releases/latest)
-2. เปิดไฟล์ แล้วลาก Zealot Snap ไปที่ Applications
-3. เปิดแอพ macOS จะเตือน เพราะแอพยังไม่ได้ผ่านการรับรอง (notarize) จาก Apple ให้กด Done
-4. ไปที่ System Settings > Privacy & Security เลื่อนลงไปกด **Open Anyway**
-5. เปิดสิทธิ์ Screen Recording ให้ Zealot Snap ตามที่แอพบอก
+1. Download the `.dmg` file from [Releases](https://github.com/fasterv410/zealotsnap/releases/latest).
+2. Open it and drag Zealot Snap to Applications.
+3. Open the app. macOS shows a warning because the app is not notarized by Apple. Click Done.
+4. Go to System Settings > Privacy & Security, scroll down and click **Open Anyway**.
+5. Allow Screen Recording for Zealot Snap when the app asks.
 
-ถ้าไม่สบายใจกับข้อ 4 ให้ build เองจากซอร์สแทน
+If you would rather not do step 4, build the app from source instead.
 
-อัปเดต: ลากตัวใหม่ทับตัวเดิม แล้วทำข้อ 4 อีกครั้ง ถ้าจับภาพไม่ได้ ให้ลบ Zealot Snap ออกจากรายการ Screen Recording แล้วอนุญาตใหม่
+To update, quit the app, drag the new version over the old one and repeat step 4. If capturing stops working, remove Zealot Snap from the Screen Recording list and allow it again.
 
-### Build จากซอร์ส
+### Build from source
 
-ต้องมี Xcode ที่ใช้ Swift 6.2 ขึ้นไป และใบรับรอง Apple Development ใน Keychain
+You need Xcode with Swift 6.2 or later and an Apple Development certificate in your Keychain.
 
 ```bash
 git clone https://github.com/fasterv410/zealotsnap.git
@@ -28,70 +28,70 @@ cd zealotsnap
 sh scripts/build-app.sh --install
 ```
 
-คำสั่งสุดท้าย build, sign, วางแอพใน `~/Applications` แทนตัวเดิม แล้วเปิดให้ ครั้งแรกต้องเปิดสิทธิ์ Screen Recording ให้ Zealot Snap ใน System Settings
+The last command builds and signs the app, puts it in `~/Applications` in place of any earlier copy, and opens it. The first time, allow Screen Recording for Zealot Snap in System Settings.
 
-## จับภาพ
+## Capture
 
-กด `⇧⌘1` หน้าจอจะหยุดนิ่ง แล้วเลือกได้ 3 แบบ
+Press `⇧⌘1`. The screen freezes, and you choose what to capture.
 
-| การกระทำ | ผลลัพธ์ |
+| Action | Result |
 |---|---|
-| ลาก | จับพื้นที่ |
-| คลิก | จับหน้าต่าง |
-| Enter | จับเต็มจอ |
-| Esc | ยกเลิก |
+| Drag | Captures an area |
+| Click | Captures a window |
+| Enter | Captures the full screen |
+| Esc | Cancels |
 
-ภาพเข้า clipboard ทันที กด Esc เพื่อปิดแล้ว paste ได้เลย
+The image goes to the clipboard right away. Press Esc to close, then paste.
 
-## แต่งภาพ
+## Mark up
 
-| เครื่องมือ | ใช้ทำอะไร |
+| Tool | What it does |
 |---|---|
-| สี | เลือกสีของเครื่องมือ |
-| Arrow, Pen, Box, Text | ลูกศร เส้นวาดมือ กรอบ และข้อความ |
-| Redaction | แถบทึบสีดำปิดข้อมูล |
-| Spotlight | เน้นพื้นที่ ส่วนอื่นมืดลง |
-| Step | วางเลขลำดับ 1, 2, 3 |
-| Move frame | ลากกรอบไปจับตำแหน่งอื่นบนจอเดียวกัน |
-| Crop | ตัดขอบภาพ |
+| Color | Sets the color for the other tools |
+| Arrow, Pen, Box, Text | Draws arrows, freehand lines, boxes and text |
+| Redaction | Covers information with a solid black bar |
+| Spotlight | Highlights an area and dims the rest |
+| Step | Places numbers 1, 2, 3 |
+| Move frame | Drags the frame to capture another place on the same display |
+| Crop | Trims the image |
 
-- Enter หรือปุ่มกลมขวาสุด: copy ภาพที่แต่งแล้วและปิด
-- Esc: ปิดโดยไม่เปลี่ยน clipboard ยกเว้นเพิ่งใส่ Redaction ซึ่งจะ copy ภาพที่ปิดข้อมูลแล้วแทน
-- `⌘Z` และ `⇧⌘Z`: undo และ redo
-- Delete: ลบสิ่งที่เลือกอยู่
+- Enter, or the round button on the right: copies the marked-up image and closes. While you type text, the first Enter finishes the text.
+- Esc: closes and leaves the clipboard as it is. If you just added a redaction, the redacted image is copied instead.
+- `⌘Z` and `⇧⌘Z`: undo and redo.
+- Delete: removes the selected item.
 
-ปิดกรอบแล้วแก้ซ้ำไม่ได้
+Once you close the frame, the image can no longer be edited.
 
-## ไฟล์ภาพ
+## Saved images
 
-- เก็บที่ `~/Pictures/ZealotSnap` เป็น PNG ที่รวมการแต่งแล้ว ชื่อแบบ `Screen Shot 2569-10-05 at 4.30.23 PM.png`
-- ลบอัตโนมัติเมื่อครบ 30 วัน ถ้าอยากเก็บไว้ ให้เปลี่ยนชื่อไฟล์หรือทำสำเนา แอพจะไม่ลบไฟล์นั้น
-- เมนูของแอพแสดงทุกภาพ ภาพล่าสุดอยู่บนสุดและเลื่อนดูภาพเก่าได้ copy, ลบ หรือลากไปวางในแอพอื่นได้
+- Images are saved in `~/Pictures/ZealotSnap` as PNG files with your markup included. Names look like `Screen Shot 2569-10-05 at 4.30.23 PM.png`, using the Thai Buddhist year (2569 is 2026).
+- They are deleted after 30 days. To keep one, rename or duplicate the file, and the app will leave it alone.
+- The menu shows every saved image, newest first. Scroll for older ones. You can copy or delete an image, or drag it into another app.
 
-## ตั้งค่า
+## Settings
 
-- **General:** เปลี่ยนปุ่มลัด, เปิดปิดเสียงจับภาพ, เปิดพร้อมเครื่อง, ล้างภาพทั้งหมด
-- **About:** version และ Check for updates ตัวที่ดาวน์โหลดมาจะเปิดหน้า Releases ส่วนตัวที่ build เองจะเทียบกับ commit ในโฟลเดอร์ซอร์ส ให้ `git pull` ก่อนเช็ก
+- **General:** change the shortcut, turn the capture sound on or off, open at login, clear all saved images.
+- **About:** version and Check for updates. A downloaded app opens the Releases page. An app built from source compares itself with the commits in its source folder, so run `git pull` first.
 
-## พัฒนา
+## Develop
 
 ```bash
 swift test
 ```
 
-สร้างไฟล์ `.dmg` สำหรับแจก:
+To make the `.dmg` file for a release:
 
 ```bash
 sh scripts/release.sh
 ```
 
-- `Sources/SnapCore`: model, พิกัด, การวาดภาพ และ History
-- `Sources/ZealotSnap`: แอพ
-- [docs/design.md](docs/design.md): เอกสารออกแบบ
-- [docs/adr](docs/adr): การตัดสินใจสำคัญ
-- [CONTEXT.md](CONTEXT.md): คำศัพท์
+- `Sources/SnapCore`: model, geometry, rendering and history
+- `Sources/ZealotSnap`: the app
+- [docs/design.md](docs/design.md): design document (in Thai)
+- [docs/adr](docs/adr): key decisions (in Thai)
+- [CONTEXT.md](CONTEXT.md): glossary (in Thai)
 
-เวลาจากกดปุ่มลัดถึงหน้าจอเลือกขึ้น ดูได้จาก log:
+To see how long the capture screen takes to appear after you press the shortcut:
 
 ```bash
 /usr/bin/log show --last 10m --predicate 'subsystem == "com.nonserx.zealot-snap"'
@@ -99,6 +99,6 @@ sh scripts/release.sh
 
 ## License
 
-[MIT](LICENSE) ใช้ แก้ไข fork และแจกจ่ายต่อได้ฟรี รวมถึงเชิงพาณิชย์ ขอแค่เก็บข้อความลิขสิทธิ์ไว้
+[MIT](LICENSE). You are free to use, change, fork and share it, including commercially, as long as you keep the copyright notice.
 
-ถ้า fork ไปแจกเอง ให้เปลี่ยน `com.nonserx.zealot-snap` เป็น bundle ID ของคุณทุกที่ในโปรเจกต์
+If you publish your own fork, replace `com.nonserx.zealot-snap` with your own bundle ID throughout the project.
