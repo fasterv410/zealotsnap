@@ -257,6 +257,93 @@ import Testing
         #expect(session.selected?.shape == .box(CGRect(x: 160, y: 180, width: 160, height: 60)), "dragging the line moves it")
     }
 
+    /// Drags the frame by a distance in points. Positions are taken in the overlay, as the canvas moves along.
+    func dragFrame(from a: CGPoint, by d: CGSize, in view: OverlayView) {
+        let canvas = model.overlay!.canvas!
+        func send(_ type: NSEvent.EventType, _ t: CGFloat) {
+            mouse(type, canvas.convert(CGPoint(x: a.x + d.width * t, y: a.y + d.height * t), from: view), in: canvas)
+        }
+        send(.leftMouseDown, 0); send(.leftMouseDragged, 0.5); send(.leftMouseDragged, 1); send(.leftMouseUp, 1)
+    }
+
+    func expected(_ x: Int, _ y: Int) -> [Int] { [x % 251, y % 241, (x / 251) * 16 + y / 241] }
+
+    @Test func draggingTheFrameCapturesTheNewPlace() async throws {
+        let view = present()
+        drag(CGPoint(x: 100, y: 120), CGPoint(x: 300, y: 270), in: view)
+        let session = model.overlay!.session!, canvas = model.overlay!.canvas!
+        let before = canvas.frame
+        dragFrame(from: CGPoint(x: 200, y: 200), by: CGSize(width: 50, height: -30), in: view)
+        await settle()
+        #expect(canvas.frame == before.offsetBy(dx: 50, dy: -30))
+        let image = try #require(pasted())
+        #expect(image.width == 400 && image.height == 300)
+        #expect(pixel(image, 0, 0) == expected(300, 180))
+        let saved = model.store.records()
+        #expect(saved.count == 1 && saved.first?.id == session.id)
+        #expect(pixel(try #require(model.store.original(session.id)), 0, 0) == expected(300, 180))
+
+        session.undo(); canvas.refresh()
+        await settle()
+        #expect(canvas.frame == before)
+        #expect(pixel(try #require(pasted()), 0, 0) == expected(200, 240))
+        #expect(pixel(try #require(model.store.original(session.id)), 0, 0) == expected(200, 240))
+    }
+
+    @Test func redactionStaysOnItsContentWhenTheFrameMoves() async throws {
+        let view = present()
+        drag(CGPoint(x: 100, y: 120), CGPoint(x: 300, y: 270), in: view)
+        let session = model.overlay!.session!
+        session.add(.redaction(CGRect(x: 100, y: 100, width: 80, height: 40)))
+        session.selectedID = nil
+        dragFrame(from: CGPoint(x: 280, y: 250), by: CGSize(width: 20, height: 10), in: view)
+        await settle()
+        let image = try #require(pasted())
+        #expect(session.area.origin == CGPoint(x: 240, y: 260))
+        #expect(pixel(image, 60, 80) == [0, 0, 0] && pixel(image, 139, 119) == [0, 0, 0])
+        #expect(pixel(image, 59, 80) == expected(299, 340))
+        #expect(!session.isClipboardMissingRedaction)
+        // The saved original and edits still belong together.
+        let record = try #require(model.store.records().first), original = try #require(model.store.original(record.id))
+        #expect(record.edits == session.edits && pixel(original, 60, 80) == expected(300, 340))
+    }
+
+    @Test func frameStopsAtTheScreenEdgeAndKeepsACrop() async throws {
+        let view = present()
+        drag(CGPoint(x: 100, y: 120), CGPoint(x: 300, y: 270), in: view)
+        let session = model.overlay!.session!
+        session.setCrop(CGRect(x: 100, y: 100, width: 200, height: 100))
+        model.overlay!.canvas!.refresh()
+        dragFrame(from: CGPoint(x: 200, y: 190), by: CGSize(width: -900, height: 900), in: view)
+        await settle()
+        #expect(session.area == CGRect(x: 0, y: 1100, width: 200, height: 100) && session.edits.crop == nil)
+        #expect(pixel(try #require(pasted()), 0, 0) == expected(0, 1100))
+    }
+
+    @Test func movedFrameThatCannotBeSavedLeavesNoOldCapture() async throws {
+        let view = present(), files = FileManager.default
+        drag(CGPoint(x: 100, y: 120), CGPoint(x: 300, y: 270), in: view)
+        await settle()
+        let root = model.store.root
+        try files.removeItem(at: root)
+        try Data().write(to: root)
+        dragFrame(from: CGPoint(x: 200, y: 200), by: CGSize(width: 50, height: 0), in: view)
+        await settle()
+        #expect(pixel(try #require(pasted()), 0, 0) == expected(300, 240))
+        #expect(model.store.records().isEmpty && model.overlay != nil)
+    }
+
+    @Test func escapeKnowsWhenTheClipboardIsNotRedacted() {
+        let view = present()
+        drag(CGPoint(x: 100, y: 120), CGPoint(x: 300, y: 270), in: view)
+        let session = model.overlay!.session!
+        #expect(!session.isClipboardMissingRedaction)
+        session.add(.box(CGRect(x: 10, y: 10, width: 50, height: 50)))
+        #expect(!session.isClipboardMissingRedaction)
+        session.add(.redaction(CGRect(x: 10, y: 10, width: 50, height: 50)))
+        #expect(session.isClipboardMissingRedaction)
+    }
+
     @Test func clickOutsideDoesNothing() {
         _ = editing()
         click(CGPoint(x: 5, y: 590), in: model.overlay!.views[0])

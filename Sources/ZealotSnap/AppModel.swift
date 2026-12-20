@@ -27,6 +27,8 @@ final class AppModel {
     /// Captures that could not be written to History. Their edits have nowhere to go.
     @ObservationIgnored private var unsaved: Set<String> = []
     @ObservationIgnored private var hotKey: HotKey?
+    /// Thumbnails on their way, so a reload does not start them again.
+    @ObservationIgnored private var drawing: [String: Edits] = [:]
     @ObservationIgnored private var purgeTimer: Timer?
     @ObservationIgnored private let hud = HUD()
     @ObservationIgnored private var windows: [String: NSWindow] = [:]
@@ -103,32 +105,44 @@ final class AppModel {
 
     private func take(_ selection: CGRect, from display: FrozenDisplay) -> EditSession? {
         let size = CGSize(width: display.image.width, height: display.image.height)
-        guard let image = display.image.cropping(to: Geometry.pixels(selection, scale: display.scale, image: size)) else { return nil }
         let now = Date()
-        let session = EditSession(id: HistoryStore.newID(at: now), createdAt: now, image: image, scale: display.scale)
+        let session = EditSession(
+            id: HistoryStore.newID(at: now), createdAt: now, source: display.image,
+            area: Geometry.pixels(selection, scale: display.scale, image: size), scale: display.scale
+        )
         saveOnCommit(session)
+        keep(session)
+        return session
+    }
 
-        let store = store, id = session.id, scale = session.scale
+    /// Copies what the frame shows and writes it to History, after a Selection and each time the frame moves.
+    private func keep(_ session: EditSession) {
+        let store = store, id = session.id, scale = session.scale, createdAt = session.createdAt
+        let image = session.image, edits = session.edits
+        session.copiedEdits = edits
         work.async {
-            guard let png = PNG.encode(image, scale: scale) else {
+            guard let original = PNG.encode(image, scale: scale),
+                  let copy = edits.isEmpty ? original : Self.png(image, edits: edits, scale: scale) else {
                 return DispatchQueue.main.async { self.unsaved.insert(id); self.tell("Could not copy this capture.", isError: true) }
             }
             DispatchQueue.main.async {
-                self.copy(png)
+                self.copy(copy)
                 self.tell("Copied. Press esc, then paste")
             }
             do {
-                try store.add(id: id, png: png, scale: scale, edits: Edits(), createdAt: now)
+                try store.add(id: id, png: original, scale: scale, edits: edits, createdAt: createdAt)
+                DispatchQueue.main.async { self.unsaved.remove(id) }
             } catch {
+                // An older frame must not stay behind, as later edits would land in the wrong place on it.
+                try? store.delete(id)
                 let reason = Self.reason(error)
                 DispatchQueue.main.async {
                     self.unsaved.insert(id)
                     self.tell("Copied, but not kept in History. \(reason)", isError: true)
                 }
             }
-            DispatchQueue.main.async { self.reload() }
+            DispatchQueue.main.async { self.reload(redrawing: id) }
         }
-        return session
     }
 
     /// Esc after a capture. Waits until the clipboard holds the image, so a paste right after always works.
@@ -136,7 +150,11 @@ final class AppModel {
         guard !isClosing else { return }
         isClosing = true
         overlay?.canvas?.endText()
-        afterWork { self.closeOverlay() }
+        let isExposed = overlay?.session?.isClipboardMissingRedaction == true
+        afterWork {
+            self.closeOverlay()
+            if isExposed { self.hud.show("The clipboard still has the image without redaction", isError: true) }
+        }
     }
 
     private func copyAndFinish() {
@@ -239,8 +257,10 @@ final class AppModel {
 
     private func saveOnCommit(_ session: EditSession) {
         let store = store, id = session.id
-        session.onCommit = { [weak self] edits in
-            guard let self else { return }
+        session.onCommit = { [weak self, weak session] moved in
+            guard let self, let session else { return }
+            if moved { return keep(session) }
+            let edits = session.edits
             work.async {
                 do {
                     try store.save(edits, to: id)
@@ -255,26 +275,29 @@ final class AppModel {
         }
     }
 
-    func reload() {
+    /// Pass `redrawing` when an original changed, as its thumbnail is then out of date even with the same edits.
+    func reload(redrawing id: String? = nil) {
         let store = store
         work.async {
             let records = store.records()
             DispatchQueue.main.async {
                 self.records = records
+                if let id { self.thumbnails[id] = nil; self.drawing[id] = nil }
                 let shown = records.prefix(Self.menuLimit)
                 self.thumbnails = self.thumbnails.filter { key, _ in shown.contains { $0.id == key } }
-                for record in shown where self.thumbnails[record.id]?.edits != record.edits { self.makeThumbnail(record) }
+                for record in shown where self.thumbnails[record.id]?.edits != record.edits && self.drawing[record.id] != record.edits { self.makeThumbnail(record) }
             }
         }
     }
 
     private func makeThumbnail(_ record: CaptureRecord) {
         let store = store
+        drawing[record.id] = record.edits
         thumbnailQueue.async {
-            guard let image = store.original(record.id),
-                  let small = Renderer.render(image, edits: record.edits, scale: record.scale, maxPixel: 480) else { return }
+            let small = store.original(record.id).flatMap { Renderer.render($0, edits: record.edits, scale: record.scale, maxPixel: 480) }
             DispatchQueue.main.async {
-                guard self.records.first(where: { $0.id == record.id })?.edits == record.edits else { return }
+                if self.drawing[record.id] == record.edits { self.drawing[record.id] = nil }
+                guard let small, self.records.first(where: { $0.id == record.id })?.edits == record.edits else { return }
                 self.thumbnails[record.id] = Thumbnail(edits: record.edits, image: small)
             }
         }
@@ -335,7 +358,7 @@ final class AppModel {
     func edit(_ record: CaptureRecord) {
         if let open = editors[record.id] { return show(open) }
         guard let image = store.original(record.id) else { return tell("Could not open this capture.", isError: true) }
-        let session = EditSession(id: record.id, createdAt: record.createdAt ?? Date(), image: image, scale: record.scale, edits: record.edits)
+        let session = EditSession(id: record.id, createdAt: record.createdAt ?? Date(), source: image, scale: record.scale, edits: record.edits)
         saveOnCommit(session)
         let window = EditorWindow(session: session, model: self)
         editors[record.id] = window

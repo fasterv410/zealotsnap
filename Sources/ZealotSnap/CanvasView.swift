@@ -14,6 +14,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
     let mode: Mode
     var onEnter: () -> Void = {}
     var onEscape: () -> Void = {}
+    var onRefresh: () -> Void = {}
 
     /// Where the whole image goes when in place, in view points.
     static let margin: CGFloat = 20
@@ -25,6 +26,8 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         case handle(Annotation, Int)
         case cropHandle(Int)
         case crop(from: CGPoint)
+        /// In window points, as this view moves with the frame.
+        case frame(from: CGPoint, by: CGSize)
     }
 
     private var drag: Drag?
@@ -154,6 +157,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
 
     func refresh() {
         needsDisplay = true
+        onRefresh()
         window?.invalidateCursorRects(for: self)
         // A color picked while typing applies to the open text.
         if let field, let editingText, editingText.ink != session.ink, editingText.id == nil {
@@ -164,7 +168,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
 
     override func resetCursorRects() {
         let area = toView(visible).intersection(bounds)
-        addCursorRect(area, cursor: session.tool == nil ? .arrow : session.tool == .text ? .iBeam : .crosshair)
+        addCursorRect(area, cursor: session.tool == nil ? (mode == .inPlace ? .openHand : .arrow) : session.tool == .text ? .iBeam : .crosshair)
     }
 
     override func setFrameSize(_ newSize: NSSize) {
@@ -215,7 +219,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         case let tool?: drag = .draw(tool, from: p)
         case nil:
             session.selectedID = annotation(at: p)?.id
-            drag = session.selected.map { .move($0, from: p) }
+            drag = session.selected.map { .move($0, from: p) } ?? (mode == .inPlace ? .frame(from: event.locationInWindow, by: .zero) : nil)
         }
         refresh()
     }
@@ -248,6 +252,11 @@ final class CanvasView: NSView, NSTextFieldDelegate {
             preview = session.edits.replacing(annotation.movingHandle(i, to: p, in: session.bounds, minimum: minimum))
         case .cropHandle(let i):
             preview = session.edits.cropped(to: Geometry.resize(session.crop, handle: i, to: p, in: session.bounds, minimum: minimum), of: session.bounds)
+        case .frame(let start, _):
+            let now = event.locationInWindow
+            let by = CGSize(width: (now.x - start.x) * session.scale, height: (start.y - now.y) * session.scale)
+            self.drag = .frame(from: start, by: by)
+            session.moveFrame(by: by, finished: false)
         case .crop(let start):
             let r = Geometry.rect(from: start, to: p, in: session.bounds)
             preview = r.width >= minimum && r.height >= minimum ? session.edits.cropped(to: r, of: session.bounds) : nil
@@ -260,7 +269,9 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         let result = preview
         self.drag = nil
         preview = nil
-        if let result {
+        if case .frame(_, let by) = drag {
+            session.moveFrame(by: by, finished: true)
+        } else if let result {
             if result.crop != session.edits.crop { session.selectedID = nil }
             session.commit(result)
             if case .draw = drag { session.selectedID = result.annotations.last?.id }

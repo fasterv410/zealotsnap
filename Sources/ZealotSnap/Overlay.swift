@@ -66,7 +66,7 @@ final class Overlay {
         guard session == nil, rect.width >= 1, rect.height >= 1, let session = onSelect(view.display, rect) else { return }
         self.session = session
         for other in views where other !== view { other.stopSelecting() }
-        canvas = view.edit(session, at: rect)
+        canvas = view.edit(session)
         view.window?.makeKey()
         view.window?.makeFirstResponder(canvas)
     }
@@ -236,19 +236,10 @@ final class OverlayView: NSView {
 
     // MARK: Editing
 
-    func edit(_ session: EditSession, at rect: CGRect) -> CanvasView {
+    func edit(_ session: EditSession) -> CanvasView {
         stopSelecting()
         isEditing = true
-        let hole = CGRect(
-            x: rect.minX, y: rect.minY, width: session.imageSize.width / session.scale, height: session.imageSize.height / session.scale
-        )
-        // Snap to the captured pixels, so annotations land exactly where they are saved.
-        let pixels = Geometry.pixels(rect, scale: display.scale, image: CGSize(width: display.image.width, height: display.image.height))
-        let frame = CGRect(origin: CGPoint(x: pixels.minX / display.scale, y: pixels.minY / display.scale), size: hole.size)
-        cut(frame)
-
         let canvas = CanvasView(session: session, mode: .inPlace)
-        canvas.frame = frame.insetBy(dx: -CanvasView.margin, dy: -CanvasView.margin)
         canvas.onEnter = { [weak self] in self?.overlay?.onDone() }
         canvas.onEscape = { [weak self] in self?.overlay?.onEscape() }
         addSubview(canvas)
@@ -266,28 +257,27 @@ final class OverlayView: NSView {
         hint = HostView(rootView: HintBar.editing)
         addSubview(hint)
         placeHint()
-        follow(session, frame: frame)
+        canvas.onRefresh = { [weak self, weak canvas] in
+            guard let self, let canvas else { return }
+            place(canvas)
+        }
+        place(canvas)
         return canvas
     }
 
-    /// Keeps the toolbar under the crop as it changes.
-    private func follow(_ session: EditSession, frame: CGRect) {
-        withObservationTracking {
-            let crop = session.crop
-            let shown = CGRect(
-                x: frame.minX + crop.minX / session.scale, y: frame.minY + crop.minY / session.scale,
-                width: crop.width / session.scale, height: crop.height / session.scale
-            )
-            guard let toolbar else { return }
-            let size = toolbar.fittingSize
-            toolbar.frame = CGRect(origin: Geometry.toolbarOrigin(size: size, selection: shown, bounds: bounds, gap: 16), size: size)
-            hint.isHidden = hint.frame.insetBy(dx: -8, dy: -8).intersects(toolbar.frame) || hint.frame.intersects(shown)
-        } onChange: { [weak self, weak session] in
-            Task { @MainActor in
-                guard let self, let session else { return }
-                self.follow(session, frame: frame)
-            }
-        }
+    /// Puts the canvas and toolbar where the frame is. Whole pixels, so annotations land exactly where they are saved.
+    private func place(_ canvas: CanvasView) {
+        let session = canvas.session, area = session.area, crop = session.crop, scale = session.scale
+        let frame = CGRect(x: area.minX / scale, y: area.minY / scale, width: area.width / scale, height: area.height / scale)
+        cut(frame)
+        let outer = frame.insetBy(dx: -CanvasView.margin, dy: -CanvasView.margin)
+        if canvas.frame != outer { canvas.frame = outer }
+
+        let shown = CGRect(x: frame.minX + crop.minX / scale, y: frame.minY + crop.minY / scale, width: crop.width / scale, height: crop.height / scale)
+        guard let toolbar else { return }
+        let size = toolbar.fittingSize
+        toolbar.frame = CGRect(origin: Geometry.toolbarOrigin(size: size, selection: shown, bounds: bounds, gap: 16), size: size)
+        hint.isHidden = hint.frame.insetBy(dx: -8, dy: -8).intersects(toolbar.frame) || hint.frame.intersects(shown)
     }
 
     func showToast(_ view: Toast) {

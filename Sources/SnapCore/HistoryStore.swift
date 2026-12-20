@@ -58,6 +58,7 @@ public struct HistoryStore: Sendable {
     // MARK: Writing
 
     /// Written to a hidden folder and then renamed, so a crash never leaves half a Capture in History.
+    /// A Capture with the same id is replaced whole, so its edits always match its original.
     public func add(id: String, png: Data, scale: CGFloat, edits: Edits, createdAt: Date) throws {
         let files = FileManager.default
         let owner: [FileAttributeKey: Any] = [.posixPermissions: 0o700]
@@ -67,7 +68,11 @@ public struct HistoryStore: Sendable {
             try files.createDirectory(at: draft, withIntermediateDirectories: false, attributes: owner)
             try png.write(to: draft.appending(path: "original.png"))
             try Self.encode(Sidecar(createdAt: createdAt, scale: scale, edits: edits)).write(to: draft.appending(path: "edits.json"))
-            try files.moveItem(at: draft, to: folder(id))
+            if files.fileExists(atPath: folder(id).path) {
+                _ = try files.replaceItemAt(folder(id), withItemAt: draft, options: .usingNewMetadataOnly)
+            } else {
+                try files.moveItem(at: draft, to: folder(id))
+            }
         } catch {
             try? files.removeItem(at: draft)
             throw error
@@ -118,22 +123,23 @@ public struct HistoryStore: Sendable {
 
     /// Sortable UTC time plus a random suffix. Also dates a Capture whose sidecar is unreadable.
     public static func newID(at date: Date = Date()) -> String {
-        formatter().string(from: date) + "-" + UUID().uuidString.prefix(8)
+        formatter.string(from: date) + "-" + UUID().uuidString.prefix(8)
     }
 
     static func date(of id: String) -> Date? {
         guard id.wholeMatch(of: /\d{8}-\d{6}-\d{3}-[0-9A-F]{8}/) != nil else { return nil }
-        return formatter().date(from: String(id.dropLast(9)))
+        return formatter.date(from: String(id.dropLast(9)))
     }
 
-    private static func formatter() -> DateFormatter {
+    /// DateFormatter is safe to share between threads once set up.
+    private static let formatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.calendar = Calendar(identifier: .gregorian)
         f.timeZone = TimeZone(identifier: "UTC")
         f.dateFormat = "yyyyMMdd-HHmmss-SSS"
         return f
-    }
+    }()
 
     private func folder(_ id: String) -> URL { root.appending(path: id, directoryHint: .isDirectory) }
     private func originalURL(_ id: String) -> URL { folder(id).appending(path: "original.png") }

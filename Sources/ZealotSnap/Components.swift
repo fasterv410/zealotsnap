@@ -47,7 +47,7 @@ struct HintBar: View {
     let hints: [(key: String, text: String)]
 
     static let selecting = HintBar(hints: [("Drag", "Area"), ("Click", "Window"), ("↩", "Full screen"), ("esc", "Cancel")])
-    static let editing = HintBar(hints: [("esc", "Close"), ("↩", "Copy with edits"), ("⌘Z", "Undo")])
+    static let editing = HintBar(hints: [("Drag", "Move frame"), ("esc", "Close"), ("↩", "Copy with edits"), ("⌘Z", "Undo")])
 
     var body: some View {
         HStack(spacing: 22) {
