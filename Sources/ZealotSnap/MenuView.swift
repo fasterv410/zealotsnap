@@ -52,8 +52,6 @@ struct MenuView: View {
         let rows = CGFloat((model.records.count + 2) / 3)
         return ScrollViewReader { scroll in
             ScrollView {
-                // A lazy grid cannot scroll to a cell it has not laid out, so the top has its own mark.
-                Color.clear.frame(height: 0).id("top")
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(112), spacing: 10), count: 3), spacing: 10) {
                     ForEach(model.records) { record in
                         HistoryCell(model: model, record: record) { dismiss() }
@@ -62,6 +60,8 @@ struct MenuView: View {
                     }
                 }
                 .padding(.horizontal, 12)
+                // The whole grid, as scrolling to a cell that is not laid out yet does nothing.
+                .id("top")
             }
             .frame(height: min(rows * (HistoryCell.height + 10) - 10, 3 * (HistoryCell.height + 10) + 40))
             // With a mouse the bar would take width from the grid.
