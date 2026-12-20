@@ -62,6 +62,7 @@ struct HintBar: View {
         .padding(.horizontal, 18)
         .frame(height: 44)
         .background(Color.pill, in: .capsule)
+            .overlay(Capsule().strokeBorder(.white.opacity(0.14)).allowsHitTesting(false))
         .fixedSize()
     }
 }
@@ -81,6 +82,7 @@ struct Toast: View {
         .padding(.trailing, 18)
         .frame(height: 40)
         .background(Color.pill, in: .capsule)
+            .overlay(Capsule().strokeBorder(.white.opacity(0.14)).allowsHitTesting(false))
         .fixedSize()
         .accessibilityElement(children: .combine)
     }
@@ -102,6 +104,7 @@ struct ToolbarView: View {
             .padding(.horizontal, 10)
             .frame(width: 451, height: 52)
             .background(Color.pill, in: .capsule)
+            .overlay(Capsule().strokeBorder(.white.opacity(0.14)).allowsHitTesting(false))
 
             if let onCopy {
                 Button { onCopy() } label: {

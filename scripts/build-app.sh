@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds and signs "build/Zealot Snap.app".
+# Builds and signs "build/Zealot Snap.app". With --install, also replaces the copy in ~/Applications and opens it.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -16,3 +16,14 @@ cp App/AppIcon.icns "$app/Contents/Resources/"
 codesign --force --options runtime --timestamp=none --sign "$identity" "$app"
 codesign --verify --strict "$app"
 echo "Built $app"
+
+if [ "${1:-}" = "--install" ]; then
+  installed="$HOME/Applications/Zealot Snap.app"
+  osascript -e 'if application id "com.nonserx.zealot-snap" is running then tell application id "com.nonserx.zealot-snap" to quit' 2>/dev/null || true
+  for _ in 1 2 3 4 5 6 7 8 9 10; do pgrep -x ZealotSnap >/dev/null || break; sleep 0.5; done
+  mkdir -p "$HOME/Applications"
+  rm -rf "$installed"
+  ditto "$app" "$installed"
+  open "$installed"
+  echo "Installed $installed"
+fi

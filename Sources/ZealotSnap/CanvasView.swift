@@ -261,6 +261,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         self.drag = nil
         preview = nil
         if let result {
+            if result.crop != session.edits.crop { session.selectedID = nil }
             session.commit(result)
             if case .draw = drag { session.selectedID = result.annotations.last?.id }
         } else if !passedSlop {
