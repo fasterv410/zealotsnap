@@ -22,7 +22,7 @@ final class AppModel {
 
     @ObservationIgnored private(set) var overlay: Overlay?
     @ObservationIgnored private(set) var editors: [String: EditorWindow] = [:]
-    @ObservationIgnored private var isFreezing = false
+    @ObservationIgnored private var freezeStart: ContinuousClock.Instant?
     @ObservationIgnored private var isClosing = false
     /// Captures that could not be written to History. Their edits have nowhere to go.
     @ObservationIgnored private var unsaved: Set<String> = []
@@ -74,14 +74,18 @@ final class AppModel {
     // MARK: Capture
 
     func capture() {
-        guard overlay == nil, !isFreezing else { return }
-        guard ScreenFreezer.isAllowed else { return showPermission() }
-        isFreezing = true
         let begin = ContinuousClock.now
+        // A capture that macOS never answers must not block the shortcut for good.
+        guard overlay == nil, freezeStart.map({ begin - $0 > .seconds(10) }) ?? true else { return }
+        guard ScreenFreezer.isAllowed else { return showPermission() }
+        freezeStart = begin
         Task {
-            defer { isFreezing = false }
+            defer { if freezeStart == begin { freezeStart = nil } }
             do {
                 let displays = try await ScreenFreezer.freeze()
+                guard freezeStart == begin, overlay == nil else { return }
+                let screens = NSScreen.screens.map(\.frame)
+                guard displays.allSatisfy({ screens.contains($0.frame) }) else { return hud.show("Displays changed. Try again.", isError: true) }
                 guard !displays.isEmpty else { return hud.show("No display to capture.", isError: true) }
                 present(displays)
                 log.notice("Overlay shown in \((ContinuousClock.now - begin) / .milliseconds(1), format: .fixed(precision: 0)) ms")
@@ -364,6 +368,7 @@ final class AppModel {
         editors[record.id] = window
         window.onClose = { [weak self] in self?.editors[record.id] = nil }
         show(window)
+        window.makeFirstResponder(window.canvas)
     }
 
     func showSettings() { showWindow("Settings", size: CGSize(width: 580, height: 374)) { SettingsView(model: self) } }
