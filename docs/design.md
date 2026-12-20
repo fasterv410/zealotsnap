@@ -70,10 +70,10 @@
 - เมนูบน menu bar แสดง 12 Capture ล่าสุด พร้อมปุ่มเปิดโฟลเดอร์
 - ชี้ที่ภาพเพื่อ copy, แก้ หรือลบ ลากภาพไปวางในแอพอื่นได้เป็นไฟล์ PNG
 - ลบ Capture ที่เกิน 30 วันตอนเปิดแอพและวันละครั้งระหว่างที่แอพทำงาน
-- เก็บใน Application Support ของแอพ หนึ่งโฟลเดอร์ต่อหนึ่ง Capture
+- เก็บที่ `~/Pictures/ZealotSnap` หนึ่งโฟลเดอร์ต่อหนึ่ง Capture ไฟล์อื่นที่ผู้ใช้วางไว้ในโฟลเดอร์นี้ต้องไม่ถูกแตะ
 
 ```
-History/<id>/
+~/Pictures/ZealotSnap/<id>/
   original.png      ต้นฉบับ ไม่ถูกแก้
   edits.json        Annotation และ Crop
 ```

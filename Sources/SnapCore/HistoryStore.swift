@@ -24,7 +24,7 @@ public struct HistoryStore: Sendable {
     public init(root: URL) { self.root = root }
 
     public static func standard() -> HistoryStore {
-        HistoryStore(root: .applicationSupportDirectory.appending(path: "Zealot Snap/History", directoryHint: .isDirectory))
+        HistoryStore(root: .picturesDirectory.appending(path: "ZealotSnap", directoryHint: .isDirectory))
     }
 
     // MARK: Reading

@@ -5,6 +5,10 @@ import Testing
 
 @Suite final class HistoryStoreTests {
     let base = FileManager.default.temporaryDirectory.appending(path: "zs-\(UUID().uuidString)", directoryHint: .isDirectory)
+    @Test func standardFolderIsInPictures() {
+        #expect(HistoryStore.standard().root.path == FileManager.default.homeDirectoryForCurrentUser.path + "/Pictures/ZealotSnap")
+    }
+
     var store: HistoryStore { HistoryStore(root: base.appending(path: "History", directoryHint: .isDirectory)) }
     let day: TimeInterval = 86_400
     deinit { try? FileManager.default.removeItem(at: base) }

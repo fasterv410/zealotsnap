@@ -23,7 +23,7 @@ sh scripts/build-app.sh --install
 
 ภาพเข้า clipboard ทันทีหลังเลือก กด Esc แล้ว paste ได้เลย หรือแต่งภาพแล้วกด Enter เพื่อ copy ภาพที่แต่งแล้ว
 
-ต้นฉบับใน History ยังเห็นข้อมูลใต้แถบ Redaction และถูกลบเมื่อครบ 30 วัน
+ภาพเก็บที่ `~/Pictures/ZealotSnap` ต้นฉบับในนั้นยังเห็นข้อมูลใต้แถบ Redaction และถูกลบเมื่อครบ 30 วัน
 
 ## พัฒนา
 
