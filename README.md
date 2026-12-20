@@ -1,5 +1,9 @@
 # Zealot Snap
 
+[![Latest release](https://img.shields.io/github/v/release/fasterv410/zealotsnap?label=release)](https://github.com/fasterv410/zealotsnap/releases/latest)
+[![macOS 15 or later](https://img.shields.io/badge/macOS-15%2B-black?logo=apple)](#install)
+[![MIT license](https://img.shields.io/github/license/fasterv410/zealotsnap)](LICENSE)
+
 A menu bar screenshot app for macOS 15 and later. Press `⇧⌘1`, pick what you want, and paste. You can mark up the image right inside the frame you captured. The app never connects to the internet, and your images stay on your Mac.
 
 ![Marking up a capture with an arrow, text, a box, numbered steps and redaction](docs/images/edit.png)
