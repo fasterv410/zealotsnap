@@ -7,6 +7,7 @@ struct SettingsView: View {
 
     let model: AppModel
     @State var tab = Tab.general
+    @AppStorage(AppModel.soundKey) private var playsSound = true
     @State private var opensAtLogin = false
     @State private var loginProblem: String?
     @State private var usage: (count: Int, bytes: Int) = (0, 0)
@@ -32,7 +33,7 @@ struct SettingsView: View {
         .font(.system(size: 13))
         .foregroundStyle(.white)
         .padding(EdgeInsets(top: 8, leading: 20, bottom: 24, trailing: 20))
-        .frame(width: 580, height: 410)
+        .frame(width: 580, height: 424)
         .background(Color.panel)
         .onAppear(perform: refresh)
         .onChange(of: model.records) { refresh() }
@@ -56,6 +57,13 @@ struct SettingsView: View {
                         ForEach(model.shortcut.keys, id: \.self) { KeyCap(label: $0) }
                         Button("Change", action: record).buttonStyle(PillButton()).padding(.leading, 4)
                     }
+                }
+                Rectangle().fill(.white.opacity(0.12)).frame(height: 1)
+                SettingsRow("Capture sound", "Plays when you release the mouse") {
+                    Toggle("Capture sound", isOn: $playsSound)
+                        .toggleStyle(.switch)
+                        .labelsHidden()
+                        .tint(.accent)
                 }
                 Rectangle().fill(.white.opacity(0.12)).frame(height: 1)
                 SettingsRow("Open at login", loginProblem ?? "Start Zealot Snap when you log in", isProblem: loginProblem != nil) {

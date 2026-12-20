@@ -127,12 +127,18 @@ final class AppModel {
         )
         session.onMove = { [weak self, weak session] in
             guard let self, let session else { return }
-            playSound()
+            chime()
             copy(session, message: Self.copied)
         }
-        playSound()
+        chime()
         copy(session, message: Self.copied)
         return session
+    }
+
+    static let soundKey = "playsSound"
+
+    private func chime() {
+        if UserDefaults.standard.object(forKey: Self.soundKey) as? Bool ?? true { playSound() }
     }
 
     /// The sound macOS plays for its own screenshots. The file is not a public API, so there is a fallback.
@@ -318,7 +324,7 @@ final class AppModel {
 
     // MARK: Windows
 
-    func showSettings() { showWindow("Settings", size: CGSize(width: 580, height: 410)) { SettingsView(model: self) } }
+    func showSettings() { showWindow("Settings", size: CGSize(width: 580, height: 424)) { SettingsView(model: self) } }
     func showPermission() { showWindow("Zealot Snap", size: CGSize(width: 480, height: 482)) { PermissionView(model: self) } }
     func closePermission() { windows["Zealot Snap"]?.close() }
 
