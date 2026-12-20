@@ -3,7 +3,7 @@ import SwiftUI
 
 struct MenuView: View {
     let model: AppModel
-    @Environment(\.dismiss) private var dismiss
+    let dismiss: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -15,13 +15,13 @@ struct MenuView: View {
             HStack {
                 Text("History").fontWeight(.semibold)
                 Spacer()
-                Text("Kept for 30 days").foregroundStyle(Color.secondaryText)
+                Text("Kept for 30 days").foregroundStyle(.secondary)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             if model.records.isEmpty {
                 Text("No captures yet. Press \(model.shortcut.title) to take one.")
-                    .foregroundStyle(Color.secondaryText)
+                    .foregroundStyle(.secondary)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 16)
             } else {
@@ -39,11 +39,8 @@ struct MenuView: View {
             MenuRow(title: "Quit Zealot Snap", symbol: "power") { NSApp.terminate(nil) }
         }
         .font(.system(size: 13))
-        .foregroundStyle(.white)
         .padding(8)
         .frame(width: 400)
-        .background(Color.panel)
-        .environment(\.colorScheme, .dark)
         .onAppear { model.reload() }
     }
 
@@ -67,12 +64,11 @@ struct MenuView: View {
             // With a mouse the bar would take width from the grid.
             .scrollIndicators(.never)
             .onChange(of: model.records.first?.id) { scroll.scrollTo("top", anchor: .top) }
-            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in scroll.scrollTo("top", anchor: .top) }
         }
     }
 
     private var divider: some View {
-        Rectangle().fill(.white.opacity(0.14)).frame(height: 1).padding(8)
+        Divider().padding(8)
     }
 }
 
@@ -89,11 +85,11 @@ private struct MenuRow: View {
                 Image(systemName: symbol).font(.system(size: 14)).frame(width: 18)
                 Text(title).fontWeight(.medium)
                 Spacer()
-                if let trailing { Text(trailing).foregroundStyle(Color.secondaryText) }
+                if let trailing { Text(trailing).foregroundStyle(.secondary) }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background(.white.opacity(isHovered ? 0.1 : 0), in: .rect(cornerRadius: 8))
+            .background(.primary.opacity(isHovered ? 0.1 : 0), in: .rect(cornerRadius: 8))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -113,7 +109,7 @@ struct HistoryCell: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             ZStack {
-                Color.raised
+                Rectangle().fill(.quaternary)
                 if let thumbnail = model.thumbnails[record.id] {
                     Image(decorative: thumbnail.image, scale: 1).resizable().aspectRatio(contentMode: .fill)
                 }
@@ -122,8 +118,8 @@ struct HistoryCell: View {
             .clipped()
             .overlay { if isHovered { actions } }
             .clipShape(.rect(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(isHovered ? Color.accent : .white.opacity(0.1), lineWidth: isHovered ? 2 : 1))
-            Text(Self.label(record.createdAt)).font(.system(size: 12)).foregroundStyle(Color.secondaryText).frame(height: 16)
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(isHovered ? Color.accent : .primary.opacity(0.1), lineWidth: isHovered ? 2 : 1))
+            Text(Self.label(record.createdAt)).font(.system(size: 12)).foregroundStyle(.secondary).frame(height: 16)
         }
         .contentShape(.rect)
         .onHover {
@@ -152,6 +148,7 @@ struct HistoryCell: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.black.opacity(0.6))
+        .foregroundStyle(.white)
     }
 
     private func action(_ name: String, _ symbol: String, perform: @escaping () -> Void) -> some View {
