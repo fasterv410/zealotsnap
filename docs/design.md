@@ -98,7 +98,7 @@
 | กันไม่ให้หน้าต่างของแอพติดมาในภาพ | `SCContentFilter` ที่ตัดหน้าต่างของ Zealot Snap ออก |
 | ปุ่มลัดทั้งระบบ | Carbon `RegisterEventHotKey` |
 | overlay และแถบเครื่องมือในกรอบ | AppKit `NSPanel` |
-| menu bar, settings | SwiftUI เมนูอยู่ใน `NSPopover` ให้ macOS วาดพื้นหลังเอง (Liquid Glass ตั้งแต่ macOS 26) |
+| menu bar, settings | SwiftUI เมนูเป็น panel ที่ใช้ `glassEffect` ของระบบ (Liquid Glass ตั้งแต่ macOS 26) เพราะ `NSPopover` ปรับมุมโค้งไม่ได้ |
 | เปิดพร้อมเครื่อง | `SMAppService` |
 
 ไม่ใช้ dependency ภายนอก

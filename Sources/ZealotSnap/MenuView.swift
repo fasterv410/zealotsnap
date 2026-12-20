@@ -1,6 +1,62 @@
 import SnapCore
 import SwiftUI
 
+/// The menu in Liquid Glass, with an arrow that points at the menu bar icon.
+struct MenuBubble: View {
+    static let radius: CGFloat = 32
+    /// Room for the shadow.
+    static let margin: CGFloat = 32
+    /// The height is a first guess, until the content is laid out.
+    static let size = CGSize(width: 408, height: 640)
+
+    let model: AppModel
+    let arrowX: CGFloat
+    let dismiss: () -> Void
+    let onResize: (CGSize) -> Void
+
+    var body: some View {
+        MenuView(model: model, dismiss: dismiss)
+            .padding(.top, BubbleShape.arrow.height)
+            .modifier(Glass(shape: BubbleShape(radius: Self.radius, arrowX: arrowX)))
+            .padding(Self.margin)
+            .fixedSize()
+            .onGeometryChange(for: CGSize.self, of: \.size, action: onResize)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private struct Glass: ViewModifier {
+        let shape: BubbleShape
+
+        func body(content: Content) -> some View {
+            if #available(macOS 26, *) {
+                content.glassEffect(.regular, in: shape)
+            } else {
+                content.background(Color(nsColor: .windowBackgroundColor), in: shape).shadow(radius: 12, y: 4)
+            }
+        }
+    }
+}
+
+nonisolated struct BubbleShape: Shape {
+    static let arrow = CGSize(width: 28, height: 11)
+    let radius: CGFloat
+    let arrowX: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let arrow = Self.arrow, half = arrow.width / 2
+        let body = CGRect(x: rect.minX, y: rect.minY + arrow.height, width: rect.width, height: rect.height - arrow.height)
+        let x = rect.minX + min(max(arrowX, radius + half), rect.width - radius - half)
+        var tip = Path()
+        tip.move(to: CGPoint(x: x - half, y: body.minY + 1))
+        tip.addLine(to: CGPoint(x: x - half, y: body.minY))
+        tip.addCurve(to: CGPoint(x: x, y: rect.minY), control1: CGPoint(x: x - half / 2, y: body.minY), control2: CGPoint(x: x - half / 3, y: rect.minY))
+        tip.addCurve(to: CGPoint(x: x + half, y: body.minY), control1: CGPoint(x: x + half / 3, y: rect.minY), control2: CGPoint(x: x + half / 2, y: body.minY))
+        tip.addLine(to: CGPoint(x: x + half, y: body.minY + 1))
+        tip.closeSubpath()
+        return Path(roundedRect: body, cornerRadius: radius, style: .continuous).union(tip)
+    }
+}
+
 struct MenuView: View {
     let model: AppModel
     let dismiss: () -> Void
@@ -39,8 +95,8 @@ struct MenuView: View {
             MenuRow(title: "Quit Zealot Snap", symbol: "power") { NSApp.terminate(nil) }
         }
         .font(.system(size: 13))
-        .padding(8)
-        .frame(width: 400)
+        .padding(12)
+        .frame(width: MenuBubble.size.width)
         .onAppear { model.reload() }
     }
 
@@ -89,7 +145,7 @@ private struct MenuRow: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background(.primary.opacity(isHovered ? 0.1 : 0), in: .rect(cornerRadius: 8))
+            .background(.primary.opacity(isHovered ? 0.1 : 0), in: .rect(cornerRadius: MenuBubble.radius - 12))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
