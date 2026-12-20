@@ -1,22 +1,14 @@
 import AppKit
 import SnapCore
 
-/// Draws and edits one Capture. Used over the Frozen Screen and in the Editor.
+/// Draws and edits one Capture at 1:1 over the Frozen Screen.
 final class CanvasView: NSView, NSTextFieldDelegate {
-    enum Mode {
-        /// Sits on the Frozen Screen at 1:1. The crop frame is always shown.
-        case inPlace
-        /// Fits the Capture in a window. The crop frame is shown only with the Crop tool.
-        case window
-    }
-
     let session: EditSession
-    let mode: Mode
     var onEnter: () -> Void = {}
     var onEscape: () -> Void = {}
     var onRefresh: () -> Void = {}
 
-    /// Where the whole image goes when in place, in view points.
+    /// Room around the image for the crop handles, in view points.
     static let margin: CGFloat = 20
 
     private enum Drag {
@@ -37,9 +29,8 @@ final class CanvasView: NSView, NSTextFieldDelegate {
     private var field: NSTextField?
     private var editingText: (id: UUID?, origin: CGPoint, ink: Ink)?
 
-    init(session: EditSession, mode: Mode) {
+    init(session: EditSession) {
         self.session = session
-        self.mode = mode
         super.init(frame: .zero)
         wantsLayer = true
         layerContentsRedrawPolicy = .onSetNeedsDisplay
@@ -57,24 +48,9 @@ final class CanvasView: NSView, NSTextFieldDelegate {
     // MARK: Geometry
 
     private var edits: Edits { preview ?? session.edits }
-    private var showsCropFrame: Bool { mode == .inPlace || session.tool == .crop }
-
-    /// The part of the image on view, in pixels.
-    private var visible: CGRect {
-        mode == .window && session.tool != .crop ? session.crop : session.bounds
-    }
-
-    private var zoom: CGFloat {
-        if mode == .inPlace { return 1 / session.scale }
-        let room = CGSize(width: max(bounds.width - 96, 1), height: max(bounds.height - 180, 1))
-        return min(1 / session.scale, room.width / visible.width, room.height / visible.height)
-    }
-
-    private var origin: CGPoint {
-        if mode == .inPlace { return CGPoint(x: Self.margin, y: Self.margin) }
-        let size = CGSize(width: visible.width * zoom, height: visible.height * zoom)
-        return CGPoint(x: (bounds.midX - size.width / 2).rounded(), y: max(40, ((bounds.height - 100 - size.height) / 2).rounded()))
-    }
+    private var visible: CGRect { session.bounds }
+    private var zoom: CGFloat { 1 / session.scale }
+    private var origin: CGPoint { CGPoint(x: Self.margin, y: Self.margin) }
 
     func toPixels(_ p: CGPoint) -> CGPoint {
         CGPoint(x: (p.x - origin.x) / zoom + visible.minX, y: (p.y - origin.y) / zoom + visible.minY)
@@ -103,19 +79,11 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         ctx.scaleBy(x: zoom, y: zoom)
         ctx.translateBy(x: -visible.minX, y: -visible.minY)
         ctx.clip(to: visible)
-        if mode == .window {
-            ctx.saveGState()
-            ctx.interpolationQuality = .high
-            ctx.translateBy(x: 0, y: image.height)
-            ctx.scaleBy(x: 1, y: -1)
-            ctx.draw(session.image, in: session.bounds)
-            ctx.restoreGState()
-        }
         ctx.saveGState()
-        if !showsCropFrame || mode == .inPlace { ctx.clip(to: crop) }
+        ctx.clip(to: crop)
         Renderer.draw(edits, image: image, scale: session.scale, in: ctx, hiding: editingText?.id)
         ctx.restoreGState()
-        if crop != session.bounds && showsCropFrame {
+        if crop != session.bounds {
             ctx.addRect(session.bounds)
             ctx.addRect(crop)
             ctx.setFillColor(CGColor(gray: 0, alpha: Style.dim))
@@ -123,14 +91,12 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         }
         ctx.restoreGState()
 
-        if showsCropFrame {
-            let frame = toView(crop)
-            ctx.setStrokeColor(.white)
-            ctx.setLineWidth(1.5)
-            ctx.stroke(frame.insetBy(dx: -0.75, dy: -0.75))
-            ctx.setFillColor(.white)
-            for p in Geometry.handles(of: frame) { ctx.fill(CGRect(x: p.x - 4.5, y: p.y - 4.5, width: 9, height: 9)) }
-        }
+        let frame = toView(crop)
+        ctx.setStrokeColor(.white)
+        ctx.setLineWidth(1.5)
+        ctx.stroke(frame.insetBy(dx: -0.75, dy: -0.75))
+        ctx.setFillColor(.white)
+        for p in Geometry.handles(of: frame) { ctx.fill(CGRect(x: p.x - 4.5, y: p.y - 4.5, width: 9, height: 9)) }
         if editingText == nil, let selected = edits.annotations.first(where: { $0.id == session.selectedID }) {
             drawSelection(of: selected, in: ctx)
         }
@@ -168,7 +134,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
 
     override func resetCursorRects() {
         let area = toView(visible).intersection(bounds)
-        addCursorRect(area, cursor: session.tool == nil ? (mode == .inPlace ? .openHand : .arrow) : session.tool == .text ? .iBeam : .crosshair)
+        addCursorRect(area, cursor: session.tool == nil ? .openHand : session.tool == .text ? .iBeam : .crosshair)
     }
 
     override func setFrameSize(_ newSize: NSSize) {
@@ -207,7 +173,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
             if let i = index(of: selected.handles, near: at) { drag = .handle(selected, i); return }
             if selected.isHit(p, scale: session.scale, tolerance: 6 / zoom) { drag = .move(selected, from: p); return }
         }
-        if showsCropFrame, let i = index(of: Geometry.handles(of: session.crop), near: at, reach: 6) { drag = .cropHandle(i); return }
+        if let i = index(of: Geometry.handles(of: session.crop), near: at, reach: 6) { drag = .cropHandle(i); return }
         guard session.crop.contains(p) || (session.tool == .crop && session.bounds.contains(p)) else {
             session.selectedID = nil
             refresh()
@@ -219,7 +185,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         case let tool?: drag = .draw(tool, from: p)
         case nil:
             session.selectedID = annotation(at: p)?.id
-            drag = session.selected.map { .move($0, from: p) } ?? (mode == .inPlace ? .frame(from: event.locationInWindow, by: .zero) : nil)
+            drag = session.selected.map { .move($0, from: p) } ?? .frame(from: event.locationInWindow, by: .zero)
         }
         refresh()
     }

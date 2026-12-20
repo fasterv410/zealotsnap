@@ -19,10 +19,6 @@ public enum PNG {
         return (image, scale(of: source))
     }
 
-    static func scale(of url: URL) -> CGFloat {
-        CGImageSourceCreateWithURL(url as CFURL, nil).map(scale(of:)) ?? 1
-    }
-
     private static func scale(of source: CGImageSource) -> CGFloat {
         let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
         let dpi = (properties?[kCGImagePropertyDPIWidth] as? NSNumber)?.doubleValue ?? 72

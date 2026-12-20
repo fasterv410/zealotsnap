@@ -5,31 +5,40 @@ import Testing
 
 @Suite final class HistoryStoreTests {
     let base = FileManager.default.temporaryDirectory.appending(path: "zs-\(UUID().uuidString)", directoryHint: .isDirectory)
-    @Test func standardFolderIsInPictures() {
-        #expect(HistoryStore.standard().root.path == FileManager.default.homeDirectoryForCurrentUser.path + "/Pictures/ZealotSnap")
-    }
-
-    var store: HistoryStore { HistoryStore(root: base.appending(path: "History", directoryHint: .isDirectory)) }
+    let files = FileManager.default
+    let png = PNG.encode(noise(20, 10), scale: 2)!
     let day: TimeInterval = 86_400
+    var store: HistoryStore { HistoryStore(root: base.appending(path: "History", directoryHint: .isDirectory)) }
     deinit { try? FileManager.default.removeItem(at: base) }
 
-    @discardableResult func add(age: TimeInterval = 0, edits: Edits = Edits()) throws -> String {
-        let date = Date().addingTimeInterval(-age), id = HistoryStore.newID(at: date)
-        try store.add(id: id, png: PNG.encode(noise(20, 10), scale: 2)!, scale: 2, edits: edits, createdAt: date)
+    @discardableResult func add(age: TimeInterval = 0) throws -> String {
+        let date = Date().addingTimeInterval(-age), id = store.newID(at: date)
+        try store.save(png, as: id, createdAt: date)
         return id
     }
-    func sidecar(_ id: String) -> URL { store.root.appending(path: "\(id)/edits.json") }
 
-    @Test func savesAndReopensEveryShape() throws {
-        let p = CGPoint(x: 1.5, y: 2), r = CGRect(x: 1, y: 2, width: 3, height: 4)
-        let shapes: [Annotation.Shape] = [.arrow(from: p, to: .zero), .pen([p, p]), .box(r), .text(origin: p, string: "ทดสอบ\n\"x\""), .redaction(r), .spotlight(r), .step(p)]
-        let edits = Edits(annotations: shapes.map { Annotation(shape: $0, ink: .blue) }, crop: r)
+    @Test func standardFolderIsInPictures() {
+        #expect(HistoryStore.standard().root.path == files.homeDirectoryForCurrentUser.path + "/Pictures/ZealotSnap")
+    }
+
+    @Test func namesUseTheBuddhistYear() throws {
+        let zone = TimeZone(identifier: "Asia/Bangkok")!
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        func name(_ hour: Int) -> String {
+            store.newID(at: calendar.date(from: DateComponents(year: 2026, month: 10, day: 5, hour: hour, minute: 30, second: 23))!, timeZone: zone)
+        }
+        #expect(name(16) == "Screen Shot 2569-10-05 at 4.30.23 PM.png")
+        #expect(name(0) == "Screen Shot 2569-10-05 at 12.30.23 AM.png")
+        try store.save(png, as: name(16), createdAt: Date())
+        #expect(name(16) == "Screen Shot 2569-10-05 at 4.30.23 PM 2.png")
+    }
+
+    @Test func theFolderHoldsOnlyTheImages() throws {
         let id = try add()
-        let before = try Data(contentsOf: store.root.appending(path: "\(id)/original.png"))
-        try store.save(edits, to: id)
-        let record = try #require(store.records().first)
-        #expect(record.edits == edits && record.scale == 2 && record.id == id)
-        #expect(try Data(contentsOf: store.root.appending(path: "\(id)/original.png")) == before)
+        try store.save(png, as: id, createdAt: Date())
+        #expect(try files.contentsOfDirectory(atPath: store.root.path) == [id])
+        #expect(PNG.decode(store.url(id))?.scale == 2)
     }
 
     @Test func newestFirst() throws {
@@ -39,62 +48,53 @@ import Testing
 
     @Test func purgeOnlyDeletesCapturesPastThirtyDays() throws {
         let young = try add(age: 29.9 * day), old = try add(age: 30.1 * day), open = try add(age: 40 * day), future = try add(age: -5 * day)
-        let files = FileManager.default
-        let outside = base.appending(path: "keep.txt"), stray = store.root.appending(path: "my notes", directoryHint: .isDirectory)
-        try Data("x".utf8).write(to: outside)
-        try files.createDirectory(at: stray, withIntermediateDirectories: true)
-        // A link named like an expired Capture must not take its target with it.
-        let target = base.appending(path: "target", directoryHint: .isDirectory)
-        try files.createDirectory(at: target, withIntermediateDirectories: true)
-        try PNG.encode(noise(4, 4), scale: 1)!.write(to: target.appending(path: "original.png"))
-        try files.createSymbolicLink(at: store.root.appending(path: HistoryStore.newID(at: Date(timeIntervalSinceNow: -60 * day))), withDestinationURL: target)
-
-        let gone = store.purge(keeping: [open])
-        #expect(gone.contains(old) && !gone.contains(young) && !gone.contains(open) && !gone.contains(future))
+        #expect(store.purge(keeping: open) == [old])
         #expect(Set(store.records().map(\.id)) == [young, open, future])
-        #expect(files.fileExists(atPath: outside.path) && files.fileExists(atPath: stray.path))
-        #expect(files.fileExists(atPath: target.appending(path: "original.png").path))
     }
 
-    @Test func fileDatesDoNotMatter() throws {
+    @Test func filesOfTheUserAreNeverTouched() throws {
+        try add(age: 40 * day)
+        let mine = "Screen Shot 2560-10-05 at 4.30.23 PM.png"
+        try png.write(to: store.url(mine))
+        try files.setAttributes([.creationDate: Date.distantPast, .modificationDate: Date.distantPast], ofItemAtPath: store.url(mine).path)
+        // A link to one of the app's files elsewhere must not count as the app's.
+        let target = base.appending(path: "target.png")
+        try files.copyItem(at: store.url(store.records()[0].id), to: target)
+        try files.createSymbolicLink(at: store.url("link.png"), withDestinationURL: target)
+
+        #expect(throws: (any Error).self) { try self.store.save(self.png, as: mine, createdAt: Date()) }
+        try store.delete(mine)
+        store.purge()
+        try store.clear()
+        #expect(store.records().isEmpty)
+        #expect(Set(try files.contentsOfDirectory(atPath: store.root.path)) == [mine, "link.png"])
+        #expect(files.fileExists(atPath: target.path))
+    }
+
+    @Test func fileDatesDoNotMatterAndRenamedFilesStay() throws {
         let id = try add()
-        try FileManager.default.setAttributes([.creationDate: Date.distantPast, .modificationDate: Date.distantPast], ofItemAtPath: sidecar(id).path)
-        #expect(store.purge().isEmpty)
+        try files.setAttributes([.creationDate: Date.distantPast, .modificationDate: Date.distantPast], ofItemAtPath: store.url(id).path)
+        try files.moveItem(at: store.url(id), to: store.url("ใบเสร็จ.png"))
+        #expect(store.purge().isEmpty && store.records().map(\.id) == ["ใบเสร็จ.png"])
     }
 
-    @Test func damagedSidecarOpensFromOriginalAndIsKept() throws {
-        let id = try add(age: 2 * day), broken = Data("{oops".utf8)
-        try broken.write(to: sidecar(id))
-        let record = try #require(store.records().first)
-        #expect(record.edits.isEmpty && record.scale == 2)
-        #expect(abs(record.createdAt!.timeIntervalSinceNow + 2 * day) < 5)
-        #expect(store.purge().isEmpty)
-        #expect(try Data(contentsOf: sidecar(id)) == broken)
-
-        try store.save(Edits(crop: CGRect(x: 0, y: 0, width: 5, height: 5)), to: id)
-        #expect(store.records().first?.edits.crop != nil)
-        let kept = try FileManager.default.contentsOfDirectory(at: store.root.appending(path: id), includingPropertiesForKeys: nil).first { $0.lastPathComponent.hasPrefix("edits.damaged") }
-        #expect(try Data(contentsOf: #require(kept)) == broken)
-    }
-
-    @Test func failedAddLeavesNothing() throws {
-        try FileManager.default.createDirectory(at: store.root, withIntermediateDirectories: true)
-        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: store.root.path)
-        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: store.root.path) }
+    @Test func failedSaveLeavesNothing() throws {
+        try files.createDirectory(at: store.root, withIntermediateDirectories: true)
+        try files.setAttributes([.posixPermissions: 0o500], ofItemAtPath: store.root.path)
+        defer { try? files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: store.root.path) }
         #expect(throws: (any Error).self) { try self.add() }
         #expect(store.records().isEmpty)
     }
 
     @Test func clearAndUsage() throws {
-        try add(); try add()
-        #expect(store.usage().count == 2 && store.usage().bytes > 0)
+        try add(); try add(age: 60)
+        #expect(store.usage().count == 2 && store.usage().bytes == png.count * 2)
         try store.clear()
         #expect(store.usage().count == 0)
     }
 
     @Test func historyIsPrivateToTheUser() throws {
         try add()
-        let mode = try FileManager.default.attributesOfItem(atPath: store.root.path)[.posixPermissions] as? Int
-        #expect(mode == 0o700)
+        #expect(try files.attributesOfItem(atPath: store.root.path)[.posixPermissions] as? Int == 0o700)
     }
 }

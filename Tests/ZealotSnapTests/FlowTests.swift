@@ -38,6 +38,14 @@ import Testing
         return model.overlay!.views[0]
     }
 
+    /// The one image in History.
+    func saved() throws -> CGImage {
+        let records = model.store.records()
+        #expect(records.count == 1)
+        let record = try #require(records.first)
+        return try #require(PNG.decode(model.store.url(record.id))).image
+    }
+
     func settle() async { await withCheckedContinuation { c in model.afterWork { DispatchQueue.main.async { c.resume() } } } }
 
     /// `p` is in the view's own points, top left origin.
@@ -160,9 +168,8 @@ import Testing
         await settle()
         let image = try #require(pasted())
         #expect(pixel(image, 100, 100) == [0, 0, 0] && pixel(image, 299, 199) == [0, 0, 0] && pixel(image, 300, 150) != [0, 0, 0])
-        #expect(model.overlay == nil && model.store.records().first?.edits == session.edits)
-        let original = try #require(model.store.original(session.id))
-        #expect(pixel(original, 150, 150) != [0, 0, 0], "the original is kept")
+        #expect(model.overlay == nil)
+        #expect(pixel(try saved(), 150, 150) == [0, 0, 0], "no copy without redaction is left")
     }
 
     @Test func escapeKeepsEditsButNotInTheClipboard() async {
@@ -173,7 +180,7 @@ import Testing
         drag(at(10, 10), at(60, 60), in: canvas)
         canvas.keyDown(with: key(Key.escape))
         await settle()
-        #expect(pasteboard.changeCount == count && model.store.records().first?.edits.annotations.count == 1)
+        #expect(pasteboard.changeCount == count && model.store.records().count == 1)
     }
 
     @Test func everyDragToolDraws() {
@@ -227,7 +234,7 @@ import Testing
         field.stringValue = "note"
         _ = canvas.control(field, textView: NSTextView(), doCommandBy: #selector(NSResponder.cancelOperation(_:)))
         await settle()
-        #expect(model.overlay == nil && model.store.records().first?.edits == session.edits && session.edits.annotations.count == 1)
+        #expect(model.overlay == nil && session.edits.annotations.count == 1)
     }
 
     @Test func cropHandlesStayInsideTheCapture() async {
@@ -279,15 +286,13 @@ import Testing
         let image = try #require(pasted())
         #expect(image.width == 400 && image.height == 300)
         #expect(pixel(image, 0, 0) == expected(300, 180))
-        let saved = model.store.records()
-        #expect(saved.count == 1 && saved.first?.id == session.id)
-        #expect(pixel(try #require(model.store.original(session.id)), 0, 0) == expected(300, 180))
+        #expect(pixel(try saved(), 0, 0) == expected(300, 180))
 
         session.undo(); canvas.refresh()
         await settle()
         #expect(canvas.frame == before)
         #expect(pixel(try #require(pasted()), 0, 0) == expected(200, 240))
-        #expect(pixel(try #require(model.store.original(session.id)), 0, 0) == expected(200, 240))
+        #expect(pixel(try saved(), 0, 0) == expected(200, 240))
     }
 
     @Test func redactionStaysOnItsContentWhenTheFrameMoves() async throws {
@@ -303,9 +308,7 @@ import Testing
         #expect(pixel(image, 60, 80) == [0, 0, 0] && pixel(image, 139, 119) == [0, 0, 0])
         #expect(pixel(image, 59, 80) == expected(299, 340))
         #expect(!session.isClipboardMissingRedaction)
-        // The saved original and edits still belong together.
-        let record = try #require(model.store.records().first), original = try #require(model.store.original(record.id))
-        #expect(record.edits == session.edits && pixel(original, 60, 80) == expected(300, 340))
+        #expect(pixel(try saved(), 60, 80) == [0, 0, 0])
     }
 
     @Test func frameStopsAtTheScreenEdgeAndKeepsACrop() async throws {
@@ -320,7 +323,7 @@ import Testing
         #expect(pixel(try #require(pasted()), 0, 0) == expected(0, 1100))
     }
 
-    @Test func movedFrameThatCannotBeSavedLeavesNoOldCapture() async throws {
+    @Test func movedFrameThatCannotBeSavedStillCopies() async throws {
         let view = present(), files = FileManager.default
         drag(CGPoint(x: 100, y: 120), CGPoint(x: 300, y: 270), in: view)
         await settle()
@@ -375,35 +378,36 @@ import Testing
         #expect(model.overlay == nil && pasted() != nil)
     }
 
-    // MARK: History and Editor
+    // MARK: History
 
-    @Test func reopenEditCopyDragAndDelete() async throws {
+    @Test func escapeSavesEditsThenCopyDragAndDelete() async throws {
         let (session, canvas) = editing()
         session.tool = .redaction
         drag(at(10, 10), at(100, 100), in: canvas)
         canvas.keyDown(with: key(Key.escape))
         await settle()
         await settle()
+        #expect(pixel(try saved(), 50, 50) == [0, 0, 0])
+        #expect(pixel(try #require(pasted()), 50, 50) != [0, 0, 0], "Esc leaves the clipboard alone")
+
         let record = try #require(model.records.first)
         let url = try #require(model.dragFile(record))
         let dragged = try #require(NSBitmapImageRep(data: Data(contentsOf: url))?.cgImage)
-        #expect(pixel(dragged, 50, 50) == [0, 0, 0] && url.pathExtension == "png")
+        #expect(pixel(dragged, 50, 50) == [0, 0, 0] && url.lastPathComponent == record.id)
         try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
 
-        model.edit(record)
-        let editor = try #require(model.editors[record.id])
-        editor.layoutIfNeeded()
-        editor.session.tool = .step
-        click(editor.canvas.toView(CGPoint(x: 400, y: 300)), in: editor.canvas)
-        #expect(editor.session.edits.annotations.last?.shape == .step(CGPoint(x: 400, y: 300)))
-        editor.canvas.keyDown(with: key(Key.return))
-        await settle()
-        #expect(model.editors.isEmpty && model.store.records().first?.edits.annotations.count == 2)
+        model.copy(record)
         #expect(pixel(try #require(pasted()), 50, 50) == [0, 0, 0])
-
         model.delete(record)
         await settle()
         #expect(model.store.records().isEmpty)
+    }
+
+    @Test func quittingWhileEditingKeepsTheEdits() throws {
+        let (session, _) = editing()
+        session.add(.redaction(CGRect(x: 20, y: 20, width: 200, height: 200)))
+        model.stop()
+        #expect(pixel(try saved(), 50, 50) == [0, 0, 0])
     }
 
     // MARK: Small pieces
@@ -420,7 +424,7 @@ import Testing
         calendar.timeZone = TimeZone(identifier: "Asia/Bangkok")!
         let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 20, hour: 15, minute: 42))!
         func label(_ day: Int, _ hour: Int) -> String {
-            HistoryCell.label(calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: 3)), now: now, calendar: calendar)
+            HistoryCell.label(calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: 3))!, now: now, calendar: calendar)
         }
         #expect([label(20, 9), label(19, 23), label(18, 1), label(12, 1)] == ["09:03", "Yesterday", "Fri", "12 Dec"])
     }

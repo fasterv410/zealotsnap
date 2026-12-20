@@ -2,8 +2,8 @@ import CoreGraphics
 import Foundation
 
 /// All coordinates are pixels of the original image, origin at the top left.
-public struct Annotation: Codable, Equatable, Identifiable, Sendable {
-    public enum Shape: Codable, Equatable, Sendable {
+public struct Annotation: Equatable, Identifiable, Sendable {
+    public enum Shape: Equatable, Sendable {
         case arrow(from: CGPoint, to: CGPoint)
         case pen([CGPoint])
         case box(CGRect)
@@ -24,7 +24,7 @@ public struct Annotation: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
-public enum Ink: String, Codable, CaseIterable, Sendable {
+public enum Ink: String, CaseIterable, Sendable {
     case orange, red, yellow, green, blue, white
 
     public var hex: UInt32 {
@@ -52,7 +52,7 @@ extension CGColor {
     }
 }
 
-public struct Edits: Codable, Equatable, Sendable {
+public struct Edits: Equatable, Sendable {
     public var annotations: [Annotation]
     public var crop: CGRect?
 

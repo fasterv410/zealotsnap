@@ -61,7 +61,7 @@ struct SettingsView: View {
         .confirmationDialog("Delete all captures in History?", isPresented: $isConfirmingClear) {
             Button("Delete \(usage.count)", role: .destructive, action: model.clearHistory)
         } message: {
-            Text("This cannot be undone. Files you exported are not affected.")
+            Text("This cannot be undone. Other files in the folder are not affected.")
         }
     }
 

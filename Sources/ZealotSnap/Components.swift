@@ -93,7 +93,7 @@ struct ToolbarView: View {
     /// Runs before any button acts, so typed text is kept.
     var willAct: () -> Void = {}
     var didAct: () -> Void = {}
-    var onCopy: (() -> Void)?
+    let onCopy: () -> Void
     @State private var isPickingColor = false
 
     var body: some View {
@@ -106,20 +106,18 @@ struct ToolbarView: View {
             .background(Color.pill, in: .capsule)
             .overlay(Capsule().strokeBorder(.white.opacity(0.14)).allowsHitTesting(false))
 
-            if let onCopy {
-                Button { onCopy() } label: {
-                    Image(systemName: "square.on.square")
-                        .font(.system(size: 17, weight: .medium))
-                        .foregroundStyle(Color.onAccent)
-                        .frame(width: 50, height: 50)
-                        .overlay(Circle().strokeBorder(Color.onAccent, lineWidth: 2))
-                        .frame(width: 60, height: 60)
-                        .background(.white, in: .circle)
-                        .contentShape(.circle)
-                }
-                .help("Copy and close")
-                .accessibilityLabel("Copy and close")
+            Button(action: onCopy) {
+                Image(systemName: "square.on.square")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(Color.onAccent)
+                    .frame(width: 50, height: 50)
+                    .overlay(Circle().strokeBorder(Color.onAccent, lineWidth: 2))
+                    .frame(width: 60, height: 60)
+                    .background(.white, in: .circle)
+                    .contentShape(.circle)
             }
+            .help("Copy and close")
+            .accessibilityLabel("Copy and close")
         }
         .buttonStyle(.plain)
         .focusable(false)

@@ -1,23 +1,17 @@
-import CoreGraphics
 import Foundation
 
 public struct CaptureRecord: Identifiable, Equatable, Sendable {
+    /// The file name.
     public let id: String
-    public let createdAt: Date?
-    public let scale: CGFloat
-    public let edits: Edits
+    public let createdAt: Date
+    public let modifiedAt: Date
 }
 
-/// One folder per Capture: `original.png`, never changed, and `edits.json`.
+/// A folder of flat PNG files. Files the app wrote carry their capture time in an extended attribute,
+/// so anything else the user keeps in the folder is never listed, replaced or deleted.
 public struct HistoryStore: Sendable {
     public static let lifetime: TimeInterval = 30 * 24 * 60 * 60
-
-    struct Sidecar: Codable {
-        var version = 1
-        var createdAt: Date
-        var scale: CGFloat
-        var edits: Edits
-    }
+    static let attribute = "com.nonserx.zealot-snap.captured"
 
     public let root: URL
 
@@ -27,136 +21,93 @@ public struct HistoryStore: Sendable {
         HistoryStore(root: .picturesDirectory.appending(path: "ZealotSnap", directoryHint: .isDirectory))
     }
 
+    public func url(_ id: String) -> URL { root.appending(path: id, directoryHint: .notDirectory) }
+
     // MARK: Reading
 
+    /// Newest first.
     public func records() -> [CaptureRecord] {
-        ids().map { id in
-            if let sidecar = sidecar(id) {
-                return CaptureRecord(id: id, createdAt: sidecar.createdAt, scale: sidecar.scale, edits: sidecar.edits)
-            }
-            return CaptureRecord(id: id, createdAt: Self.date(of: id), scale: PNG.scale(of: originalURL(id)), edits: Edits())
-        }
+        names().filter { !$0.hasPrefix(".") }.compactMap { name in
+            guard let created = Self.captured(url(name)) else { return nil }
+            let modified = try? FileManager.default.attributesOfItem(atPath: url(name).path)[.modificationDate] as? Date
+            return CaptureRecord(id: name, createdAt: created, modifiedAt: modified ?? created)
+        }.sorted { ($0.createdAt, $0.id) > ($1.createdAt, $1.id) }
     }
-
-    /// Newest first. Ignores anything in the folder that this app did not name.
-    func ids() -> [String] {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
-        return names.filter { Self.date(of: $0) != nil && FileManager.default.fileExists(atPath: originalURL($0).path) }.sorted(by: >)
-    }
-
-    public func original(_ id: String) -> CGImage? { PNG.decode(originalURL(id))?.image }
 
     public func usage() -> (count: Int, bytes: Int) {
-        let ids = ids()
-        let bytes = ids.reduce(0) { total, id in
-            let files = (try? FileManager.default.contentsOfDirectory(at: folder(id), includingPropertiesForKeys: [.fileSizeKey])) ?? []
-            return total + files.reduce(0) { $0 + ((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
-        }
-        return (ids.count, bytes)
+        let records = records()
+        return (records.count, records.reduce(0) { $0 + ((try? url($1.id).resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) })
     }
+
+    private func names() -> [String] { (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? [] }
 
     // MARK: Writing
 
-    /// Written to a hidden folder and then renamed, so a crash never leaves half a Capture in History.
-    /// A Capture with the same id is replaced whole, so its edits always match its original.
-    public func add(id: String, png: Data, scale: CGFloat, edits: Edits, createdAt: Date) throws {
-        let files = FileManager.default
-        let owner: [FileAttributeKey: Any] = [.posixPermissions: 0o700]
-        try files.createDirectory(at: root, withIntermediateDirectories: true, attributes: owner)
-        let draft = root.appending(path: ".draft-\(id)", directoryHint: .isDirectory)
+    /// Written to a hidden file and then renamed, so a crash never leaves half an image. Replaces an earlier save of the same Capture.
+    public func save(_ png: Data, as id: String, createdAt: Date) throws {
+        let files = FileManager.default, target = url(id)
+        try files.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        if files.fileExists(atPath: target.path), Self.captured(target) == nil { throw CocoaError(.fileWriteFileExists) }
+        let draft = url(".draft-\(UUID().uuidString).png")
         do {
-            try files.createDirectory(at: draft, withIntermediateDirectories: false, attributes: owner)
-            try png.write(to: draft.appending(path: "original.png"))
-            try Self.encode(Sidecar(createdAt: createdAt, scale: scale, edits: edits)).write(to: draft.appending(path: "edits.json"))
-            if files.fileExists(atPath: folder(id).path) {
-                _ = try files.replaceItemAt(folder(id), withItemAt: draft, options: .usingNewMetadataOnly)
-            } else {
-                try files.moveItem(at: draft, to: folder(id))
-            }
+            try png.write(to: draft)
+            try Self.mark(draft, createdAt)
+            guard rename(draft.path, target.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         } catch {
             try? files.removeItem(at: draft)
             throw error
         }
     }
 
-    /// A sidecar that cannot be read is kept beside the new one, never overwritten.
-    public func save(_ edits: Edits, to id: String) throws {
-        let url = sidecarURL(id)
-        var next: Sidecar
-        if let current = sidecar(id) {
-            next = current
-            next.edits = edits
-        } else {
-            if FileManager.default.fileExists(atPath: url.path) {
-                try FileManager.default.moveItem(at: url, to: folder(id).appending(path: "edits.damaged-\(UUID().uuidString).json"))
-            }
-            next = Sidecar(createdAt: Self.date(of: id) ?? Date(), scale: PNG.scale(of: originalURL(id)), edits: edits)
-        }
-        try Self.encode(next).write(to: url, options: .atomic)
-    }
-
     public func delete(_ id: String) throws {
-        guard Self.date(of: id) != nil else { return }
-        try FileManager.default.removeItem(at: folder(id))
+        guard Self.captured(url(id)) != nil else { return }
+        try FileManager.default.removeItem(at: url(id))
     }
 
     public func clear() throws {
-        for id in ids() { try delete(id) }
+        for record in records() { try delete(record.id) }
     }
 
     /// Deletes Captures older than 30 days and drafts left by a crash.
     @discardableResult
-    public func purge(now: Date = Date(), keeping open: Set<String> = []) -> [String] {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
-        for name in names where name.hasPrefix(".draft-") {
-            guard let date = Self.date(of: String(name.dropFirst(7))), now.timeIntervalSince(date) > 3600 else { continue }
-            try? FileManager.default.removeItem(at: root.appending(path: name))
+    public func purge(now: Date = Date(), keeping open: String? = nil) -> [String] {
+        for name in names() where name.hasPrefix(".draft-") {
+            if let date = Self.captured(url(name)), now.timeIntervalSince(date) > 3600 { try? delete(name) }
         }
-        let expired = ids().filter { id in
-            guard !open.contains(id), let created = sidecar(id)?.createdAt ?? Self.date(of: id) else { return false }
-            return now.timeIntervalSince(created) > Self.lifetime
-        }
-        return expired.filter { (try? delete($0)) != nil }
+        return records().filter { $0.id != open && now.timeIntervalSince($0.createdAt) > Self.lifetime }.map(\.id).filter { (try? delete($0)) != nil }
     }
 
     // MARK: Names
 
-    /// Sortable UTC time plus a random suffix. Also dates a Capture whose sidecar is unreadable.
-    public static func newID(at date: Date = Date()) -> String {
-        formatter.string(from: date) + "-" + UUID().uuidString.prefix(8)
-    }
-
-    static func date(of id: String) -> Date? {
-        guard id.wholeMatch(of: /\d{8}-\d{6}-\d{3}-[0-9A-F]{8}/) != nil else { return nil }
-        return formatter.date(from: String(id.dropLast(9)))
-    }
-
-    /// DateFormatter is safe to share between threads once set up.
-    private static let formatter = {
+    /// "Screen Shot 2569-10-05 at 4.30.23 PM.png", with the Buddhist year. Adds a number when the name is taken.
+    public func newID(at date: Date = Date(), timeZone: TimeZone = .current) -> String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
-        f.calendar = Calendar(identifier: .gregorian)
-        f.timeZone = TimeZone(identifier: "UTC")
-        f.dateFormat = "yyyyMMdd-HHmmss-SSS"
-        return f
-    }()
-
-    private func folder(_ id: String) -> URL { root.appending(path: id, directoryHint: .isDirectory) }
-    private func originalURL(_ id: String) -> URL { folder(id).appending(path: "original.png") }
-    private func sidecarURL(_ id: String) -> URL { folder(id).appending(path: "edits.json") }
-
-    private func sidecar(_ id: String) -> Sidecar? {
-        guard let data = try? Data(contentsOf: sidecarURL(id)) else { return nil }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        guard let value = try? decoder.decode(Sidecar.self, from: data), value.version == 1, value.scale > 0 else { return nil }
-        return value
+        f.calendar = Calendar(identifier: .buddhist)
+        f.timeZone = timeZone
+        f.dateFormat = "yyyy-MM-dd 'at' h.mm.ss a"
+        let name = "Screen Shot \(f.string(from: date))"
+        var id = "\(name).png", number = 2
+        while FileManager.default.fileExists(atPath: url(id).path) {
+            id = "\(name) \(number).png"
+            number += 1
+        }
+        return id
     }
 
-    private static func encode(_ value: Sidecar) throws -> Data {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return try encoder.encode(value)
+    // MARK: Extended attribute
+
+    private static func mark(_ url: URL, _ date: Date) throws {
+        let value = Data(String(date.timeIntervalSince1970).utf8)
+        let status = value.withUnsafeBytes { setxattr(url.path, attribute, $0.baseAddress, $0.count, 0, XATTR_NOFOLLOW) }
+        guard status == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+    }
+
+    /// When the app captured this file, or nil if the file is not the app's.
+    static func captured(_ url: URL) -> Date? {
+        var buffer = [UInt8](repeating: 0, count: 64)
+        let count = getxattr(url.path, attribute, &buffer, buffer.count, 0, XATTR_NOFOLLOW)
+        guard count > 0 else { return nil }
+        return Double(String(decoding: buffer.prefix(count), as: UTF8.self)).map(Date.init(timeIntervalSince1970:))
     }
 }

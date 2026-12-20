@@ -239,7 +239,7 @@ final class OverlayView: NSView {
     func edit(_ session: EditSession) -> CanvasView {
         stopSelecting()
         isEditing = true
-        let canvas = CanvasView(session: session, mode: .inPlace)
+        let canvas = CanvasView(session: session)
         canvas.onEnter = { [weak self] in self?.overlay?.onDone() }
         canvas.onEscape = { [weak self] in self?.overlay?.onEscape() }
         addSubview(canvas)

@@ -33,7 +33,7 @@ struct MenuView: View {
                 .padding(.horizontal, 12)
             }
             divider
-            MenuRow(title: "Open folder", subtitle: "Shows originals without redaction", symbol: "folder") {
+            MenuRow(title: "Open folder", symbol: "folder") {
                 dismiss()
                 model.openFolder()
             }
@@ -59,7 +59,6 @@ struct MenuView: View {
 
 private struct MenuRow: View {
     let title: String
-    var subtitle: String?
     let symbol: String
     var trailing: String?
     let action: () -> Void
@@ -69,10 +68,7 @@ private struct MenuRow: View {
         Button(action: action) {
             HStack(spacing: 12) {
                 Image(systemName: symbol).font(.system(size: 14)).frame(width: 18)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title).fontWeight(.medium)
-                    if let subtitle { Text(subtitle).font(.system(size: 12)).foregroundStyle(Color.secondaryText) }
-                }
+                Text(title).fontWeight(.medium)
                 Spacer()
                 if let trailing { Text(trailing).foregroundStyle(Color.secondaryText) }
             }
@@ -128,11 +124,7 @@ struct HistoryCell: View {
             } else {
                 action("Copy", "square.on.square") {
                     dismiss()
-                    model.copyRendered(record)
-                }
-                action("Edit", "pencil") {
-                    dismiss()
-                    model.edit(record)
+                    model.copy(record)
                 }
                 action("Delete", "trash") { isConfirming = true }
             }
@@ -154,8 +146,7 @@ struct HistoryCell: View {
         .accessibilityLabel(name)
     }
 
-    static func label(_ date: Date?, now: Date = Date(), calendar: Calendar = .current) -> String {
-        guard let date else { return "Unknown date" }
+    static func label(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
         let style = Date.FormatStyle(locale: Locale(identifier: "en_GB"), calendar: calendar, timeZone: calendar.timeZone)
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 0
         return switch days {

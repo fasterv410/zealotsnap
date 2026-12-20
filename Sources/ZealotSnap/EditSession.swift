@@ -51,19 +51,19 @@ final class EditSession {
     var tool: Tool? { didSet { if tool != nil { selectedID = nil } } }
     var selectedID: UUID?
     private(set) var ink: Ink
-    /// Passes true when the frame moved, which changes the image too.
-    @ObservationIgnored var onCommit: ((Bool) -> Void)?
+    /// Runs after the frame moved, also by undo.
+    @ObservationIgnored var onMove: (() -> Void)?
     /// The edits in the image last put on the clipboard.
     @ObservationIgnored var copiedEdits = Edits()
 
     static let inkKey = "ink"
 
-    init(id: String, createdAt: Date, source: CGImage, area: CGRect? = nil, scale: CGFloat, edits: Edits = Edits()) {
+    init(id: String, createdAt: Date, source: CGImage, area: CGRect, scale: CGFloat) {
         self.id = id
         self.createdAt = createdAt
         self.source = source
         self.scale = scale
-        undoStack = UndoStack(State(area: area ?? CGRect(x: 0, y: 0, width: source.width, height: source.height), edits: edits))
+        undoStack = UndoStack(State(area: area, edits: Edits()))
         ink = UserDefaults.standard.string(forKey: Self.inkKey).flatMap(Ink.init) ?? .orange
     }
 
@@ -85,7 +85,7 @@ final class EditSession {
         let before = state
         body(&undoStack)
         if selected == nil { selectedID = nil }
-        if state != before { onCommit?(state.area != before.area) }
+        if state.area != before.area { onMove?() }
     }
 
     /// Moves the frame over `source`. Annotations stay on the content they mark. A crop becomes the new frame.

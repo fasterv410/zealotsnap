@@ -14,26 +14,23 @@ final class AppModel {
     private(set) var shortcutProblem: String?
 
     struct Thumbnail {
-        let edits: Edits
+        let modifiedAt: Date
         let image: CGImage
     }
 
     static let menuLimit = 12
 
     @ObservationIgnored private(set) var overlay: Overlay?
-    @ObservationIgnored private(set) var editors: [String: EditorWindow] = [:]
     @ObservationIgnored private var freezeStart: ContinuousClock.Instant?
     @ObservationIgnored private var isClosing = false
-    /// Captures that could not be written to History. Their edits have nowhere to go.
-    @ObservationIgnored private var unsaved: Set<String> = []
     @ObservationIgnored private var hotKey: HotKey?
     /// Thumbnails on their way, so a reload does not start them again.
-    @ObservationIgnored private var drawing: [String: Edits] = [:]
+    @ObservationIgnored private var drawing: [String: Date] = [:]
     @ObservationIgnored private var purgeTimer: Timer?
     @ObservationIgnored private let hud = HUD()
     @ObservationIgnored private var windows: [String: NSWindow] = [:]
 
-    /// Everything that encodes or touches History runs here in order, so edits never land before their Capture
+    /// Everything that encodes or touches History runs here in order, so the last save of a Capture wins
     /// and closing the overlay can wait for the clipboard.
     @ObservationIgnored private let work = DispatchQueue(label: "history", qos: .userInitiated)
     @ObservationIgnored private let thumbnailQueue = DispatchQueue(label: "thumbnails", qos: .utility)
@@ -62,7 +59,7 @@ final class AppModel {
 
     func stop() {
         overlay?.canvas?.endText()
-        for editor in editors.values { editor.canvas.endText() }
+        if let session = overlay?.session { save(session) }
         work.sync {}
     }
 
@@ -111,41 +108,48 @@ final class AppModel {
         let size = CGSize(width: display.image.width, height: display.image.height)
         let now = Date()
         let session = EditSession(
-            id: HistoryStore.newID(at: now), createdAt: now, source: display.image,
+            id: store.newID(at: now), createdAt: now, source: display.image,
             area: Geometry.pixels(selection, scale: display.scale, image: size), scale: display.scale
         )
-        saveOnCommit(session)
-        keep(session)
+        session.onMove = { [weak self, weak session] in
+            guard let self, let session else { return }
+            copy(session, message: Self.copied)
+        }
+        copy(session, message: Self.copied)
         return session
     }
 
-    /// Copies what the frame shows and writes it to History, after a Selection and each time the frame moves.
-    private func keep(_ session: EditSession) {
+    private static let copied = "Copied. Press esc, then paste"
+
+    /// Copies the Rendered Image and keeps it in History.
+    private func copy(_ session: EditSession, message: String, then done: @escaping @MainActor () -> Void = {}) {
+        session.copiedEdits = session.edits
+        write(session) { png in
+            done()
+            guard let png else { return self.tell("Could not copy this capture.", isError: true) }
+            self.copy(png)
+            self.tell(message)
+        }
+    }
+
+    /// Keeps edits made since the last copy. The clipboard stays as it is.
+    private func save(_ session: EditSession) {
+        if session.edits != session.copiedEdits { write(session) }
+    }
+
+    /// Renders once, hands over the image, then replaces the file in History.
+    private func write(_ session: EditSession, then use: @escaping @MainActor (Data?) -> Void = { _ in }) {
         let store = store, id = session.id, scale = session.scale, createdAt = session.createdAt
         let image = session.image, edits = session.edits
-        session.copiedEdits = edits
         work.async {
-            guard let original = PNG.encode(image, scale: scale),
-                  let copy = edits.isEmpty ? original : Self.png(image, edits: edits, scale: scale) else {
-                return DispatchQueue.main.async { self.unsaved.insert(id); self.tell("Could not copy this capture.", isError: true) }
-            }
-            DispatchQueue.main.async {
-                self.copy(copy)
-                self.tell("Copied. Press esc, then paste")
-            }
-            do {
-                try store.add(id: id, png: original, scale: scale, edits: edits, createdAt: createdAt)
-                DispatchQueue.main.async { self.unsaved.remove(id) }
-            } catch {
-                // An older frame must not stay behind, as later edits would land in the wrong place on it.
-                try? store.delete(id)
+            let png = Renderer.render(image, edits: edits, scale: scale).flatMap { PNG.encode($0, scale: scale) }
+            DispatchQueue.main.async { use(png) }
+            guard let png else { return }
+            do { try store.save(png, as: id, createdAt: createdAt) } catch {
                 let reason = Self.reason(error)
-                DispatchQueue.main.async {
-                    self.unsaved.insert(id)
-                    self.tell("Copied, but not kept in History. \(reason)", isError: true)
-                }
+                DispatchQueue.main.async { self.tell("Not kept in History. \(reason)", isError: true) }
             }
-            DispatchQueue.main.async { self.reload(redrawing: id) }
+            DispatchQueue.main.async { self.reload() }
         }
     }
 
@@ -154,9 +158,10 @@ final class AppModel {
         guard !isClosing else { return }
         isClosing = true
         overlay?.canvas?.endText()
-        let isExposed = overlay?.session?.isClipboardMissingRedaction == true
+        let session = overlay?.session, isExposed = session?.isClipboardMissingRedaction == true
         afterWork {
             self.closeOverlay()
+            if let session { self.save(session) }
             if isExposed { self.hud.show("The clipboard still has the image without redaction", isError: true) }
         }
     }
@@ -165,7 +170,7 @@ final class AppModel {
         guard !isClosing, let session = overlay?.session else { return }
         isClosing = true
         overlay?.canvas?.endText()
-        copyRendered(session) { self.closeOverlay() }
+        copy(session, message: session.edits.isEmpty ? "Copied" : "Copied with edits") { self.closeOverlay() }
     }
 
     private func closeOverlay() {
@@ -186,135 +191,65 @@ final class AppModel {
         pasteboard.setData(png, forType: .png)
     }
 
-    func copyRendered(_ session: EditSession, then done: @escaping @MainActor () -> Void = {}) {
-        let image = session.image, edits = session.edits, scale = session.scale
-        work.async {
-            let png = Self.png(image, edits: edits, scale: scale)
-            DispatchQueue.main.async {
-                done()
-                guard let png else { return self.tell("Could not copy this capture.", isError: true) }
-                self.copy(png)
-                self.tell(edits.isEmpty ? "Copied" : "Copied with edits")
-            }
-        }
-    }
-
-    func copyRendered(_ record: CaptureRecord) {
-        let store = store
-        work.async {
-            let png = store.original(record.id).flatMap { Self.png($0, edits: record.edits, scale: record.scale) }
-            DispatchQueue.main.async {
-                guard let png else { return self.tell("Could not open this capture.", isError: true) }
-                self.copy(png)
-                self.tell(record.edits.isEmpty ? "Copied" : "Copied with edits")
-            }
-        }
-    }
-
-    nonisolated private static func png(_ image: CGImage, edits: Edits, scale: CGFloat) -> Data? {
-        Renderer.render(image, edits: edits, scale: scale).flatMap { PNG.encode($0, scale: scale) }
+    func copy(_ record: CaptureRecord) {
+        guard let png = try? Data(contentsOf: store.url(record.id)) else { return tell("Could not open this capture.", isError: true) }
+        copy(png)
+        tell("Copied")
     }
 
     static let dragFolder = FileManager.default.temporaryDirectory.appending(path: "Zealot Snap", directoryHint: .isDirectory)
 
-    /// A PNG file to drag into another app. Files stay until the next launch, as the other app may still be reading.
+    /// A copy to drag into another app, so a move in Finder does not take the file out of History.
+    /// Copies stay until the next launch, as the other app may still be reading.
     func dragFile(_ record: CaptureRecord) -> URL? {
-        guard let image = store.original(record.id), let png = Self.png(image, edits: record.edits, scale: record.scale) else { return nil }
         let folder = Self.dragFolder.appending(path: UUID().uuidString, directoryHint: .isDirectory)
-        let url = folder.appending(path: Self.fileName(record.createdAt))
+        let url = folder.appending(path: record.id)
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            try png.write(to: url)
+            try Data(contentsOf: store.url(record.id)).write(to: url)
             return url
         } catch {
             return nil
         }
     }
 
-    static func fileName(_ date: Date?) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
-        return "Zealot Snap \(f.string(from: date ?? Date())).png"
-    }
-
-    func export(_ session: EditSession, from window: NSWindow) {
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [.png]
-        panel.nameFieldStringValue = Self.fileName(session.createdAt)
-        panel.beginSheetModal(for: window) { response in
-            guard response == .OK, let url = panel.url else { return }
-            let image = session.image, edits = session.edits, scale = session.scale
-            self.work.async {
-                var problem: String?
-                do {
-                    guard let png = Self.png(image, edits: edits, scale: scale) else { throw CocoaError(.fileWriteUnknown) }
-                    try png.write(to: url, options: .atomic)
-                } catch { problem = Self.reason(error) }
-                let message = problem.map { "Not exported. \($0)" } ?? "Exported"
-                DispatchQueue.main.async { [problem] in self.tell(message, isError: problem != nil) }
-            }
-        }
-    }
-
     // MARK: History
 
-    private func saveOnCommit(_ session: EditSession) {
-        let store = store, id = session.id
-        session.onCommit = { [weak self, weak session] moved in
-            guard let self, let session else { return }
-            if moved { return keep(session) }
-            let edits = session.edits
-            work.async {
-                do {
-                    try store.save(edits, to: id)
-                } catch {
-                    let reason = Self.reason(error)
-                    DispatchQueue.main.async {
-                        if !self.unsaved.contains(id) { self.tell("Edits not kept in History. \(reason)", isError: true) }
-                    }
-                }
-                DispatchQueue.main.async { self.reload() }
-            }
-        }
-    }
-
-    /// Pass `redrawing` when an original changed, as its thumbnail is then out of date even with the same edits.
-    func reload(redrawing id: String? = nil) {
+    func reload() {
         let store = store
         work.async {
             let records = store.records()
             DispatchQueue.main.async {
                 self.records = records
-                if let id { self.thumbnails[id] = nil; self.drawing[id] = nil }
                 let shown = records.prefix(Self.menuLimit)
                 self.thumbnails = self.thumbnails.filter { key, _ in shown.contains { $0.id == key } }
-                for record in shown where self.thumbnails[record.id]?.edits != record.edits && self.drawing[record.id] != record.edits { self.makeThumbnail(record) }
+                for record in shown where self.thumbnails[record.id]?.modifiedAt != record.modifiedAt && self.drawing[record.id] != record.modifiedAt {
+                    self.makeThumbnail(record)
+                }
             }
         }
     }
 
     private func makeThumbnail(_ record: CaptureRecord) {
-        let store = store
-        drawing[record.id] = record.edits
+        let url = store.url(record.id)
+        drawing[record.id] = record.modifiedAt
         thumbnailQueue.async {
-            let small = store.original(record.id).flatMap { Renderer.render($0, edits: record.edits, scale: record.scale, maxPixel: 480) }
+            let small = PNG.decode(url).flatMap { Renderer.render($0.image, edits: Edits(), scale: $0.scale, maxPixel: 480) }
             DispatchQueue.main.async {
-                if self.drawing[record.id] == record.edits { self.drawing[record.id] = nil }
-                guard let small, self.records.first(where: { $0.id == record.id })?.edits == record.edits else { return }
-                self.thumbnails[record.id] = Thumbnail(edits: record.edits, image: small)
+                if self.drawing[record.id] == record.modifiedAt { self.drawing[record.id] = nil }
+                guard let small, self.records.contains(record) else { return }
+                self.thumbnails[record.id] = Thumbnail(modifiedAt: record.modifiedAt, image: small)
             }
         }
     }
 
     func purge() {
-        let store = store, open = Set(editors.keys).union([overlay?.session?.id].compactMap { $0 })
+        let store = store, open = overlay?.session?.id
         work.async { store.purge(keeping: open) }
         reload()
     }
 
     func delete(_ record: CaptureRecord) {
-        editors[record.id]?.close()
         let store = store
         work.async {
             do { try store.delete(record.id) } catch {
@@ -326,7 +261,6 @@ final class AppModel {
     }
 
     func clearHistory() {
-        for editor in editors.values { editor.close() }
         let store = store
         work.async {
             do { try store.clear() } catch {
@@ -359,18 +293,6 @@ final class AppModel {
 
     // MARK: Windows
 
-    func edit(_ record: CaptureRecord) {
-        if let open = editors[record.id] { return show(open) }
-        guard let image = store.original(record.id) else { return tell("Could not open this capture.", isError: true) }
-        let session = EditSession(id: record.id, createdAt: record.createdAt ?? Date(), source: image, scale: record.scale, edits: record.edits)
-        saveOnCommit(session)
-        let window = EditorWindow(session: session, model: self)
-        editors[record.id] = window
-        window.onClose = { [weak self] in self?.editors[record.id] = nil }
-        show(window)
-        window.makeFirstResponder(window.canvas)
-    }
-
     func showSettings() { showWindow("Settings", size: CGSize(width: 580, height: 374)) { SettingsView(model: self) } }
     func showPermission() { showWindow("Zealot Snap", size: CGSize(width: 480, height: 482)) { PermissionView(model: self) } }
     func closePermission() { windows["Zealot Snap"]?.close() }
@@ -393,7 +315,7 @@ final class AppModel {
         window.makeKeyAndOrderFront(nil)
     }
 
-    /// Shows a message where the user is looking: the overlay, the Editor, or the top of the screen.
+    /// Shows a message where the user is looking: the overlay or the top of the screen.
     private func tell(_ text: String, isError: Bool = false) {
         if let overlay, overlay.session != nil, !isClosing {
             overlay.showToast(text, isError: isError)
