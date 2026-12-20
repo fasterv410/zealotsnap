@@ -6,7 +6,21 @@
 
 ## ติดตั้ง
 
-ยังไม่มีตัวติดตั้งสำเร็จรูป ต้อง build เอง โดยต้องมี Xcode ที่ใช้ Swift 6.2 ขึ้นไป และใบรับรอง Apple Development ใน Keychain
+ใช้ได้ทั้ง Mac ชิป Apple และ Intel
+
+1. ดาวน์โหลดไฟล์ `.dmg` จาก [Releases](https://github.com/fasterv410/zealotsnap/releases/latest)
+2. เปิดไฟล์ แล้วลาก Zealot Snap ไปที่ Applications
+3. เปิดแอพ macOS จะเตือน เพราะแอพยังไม่ได้ผ่านการรับรอง (notarize) จาก Apple ให้กด Done
+4. ไปที่ System Settings > Privacy & Security เลื่อนลงไปกด **Open Anyway**
+5. เปิดสิทธิ์ Screen Recording ให้ Zealot Snap ตามที่แอพบอก
+
+ถ้าไม่สบายใจกับข้อ 4 ให้ build เองจากซอร์สแทน
+
+อัปเดต: ลากตัวใหม่ทับตัวเดิม แล้วทำข้อ 4 อีกครั้ง ถ้าจับภาพไม่ได้ ให้ลบ Zealot Snap ออกจากรายการ Screen Recording แล้วอนุญาตใหม่
+
+### Build จากซอร์ส
+
+ต้องมี Xcode ที่ใช้ Swift 6.2 ขึ้นไป และใบรับรอง Apple Development ใน Keychain
 
 ```bash
 git clone https://github.com/fasterv410/zealotsnap.git
@@ -57,12 +71,18 @@ sh scripts/build-app.sh --install
 ## ตั้งค่า
 
 - **General:** เปลี่ยนปุ่มลัด, เปิดปิดเสียงจับภาพ, เปิดพร้อมเครื่อง, ล้างภาพทั้งหมด
-- **About:** version และ Check for updates ซึ่งเทียบกับ commit ในโฟลเดอร์ซอร์สบนเครื่อง ถ้าต้องการตัวใหม่จาก GitHub ให้ `git pull` ก่อน
+- **About:** version และ Check for updates ตัวที่ดาวน์โหลดมาจะเปิดหน้า Releases ส่วนตัวที่ build เองจะเทียบกับ commit ในโฟลเดอร์ซอร์ส ให้ `git pull` ก่อนเช็ก
 
 ## พัฒนา
 
 ```bash
 swift test
+```
+
+สร้างไฟล์ `.dmg` สำหรับแจก:
+
+```bash
+sh scripts/release.sh
 ```
 
 - `Sources/SnapCore`: model, พิกัด, การวาดภาพ และ History
