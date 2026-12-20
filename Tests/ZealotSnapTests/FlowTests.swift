@@ -306,12 +306,11 @@ import Testing
         drag(CGPoint(x: 100, y: 120), CGPoint(x: 300, y: 270), in: view)
         #expect(plays == 1)
         dragFrame(from: CGPoint(x: 200, y: 200), by: CGSize(width: 20, height: 10), in: view)
-        #expect(plays == 2, "moving the frame captures again")
-        model.overlay!.session!.add(.box(CGRect(x: 10, y: 10, width: 50, height: 50)))
-        #expect(plays == 2)
+        #expect(plays == 1, "moving the frame is silent")
+        model.overlay!.onCancel()
         UserDefaults.standard.set(false, forKey: AppModel.soundKey)
-        dragFrame(from: CGPoint(x: 220, y: 210), by: CGSize(width: 20, height: 10), in: view)
-        #expect(plays == 2, "turned off in settings")
+        drag(CGPoint(x: 100, y: 120), CGPoint(x: 300, y: 270), in: present())
+        #expect(plays == 1, "turned off in settings")
     }
 
     @Test func outputStaysAwakeOnlyWhileTheOverlayIsOpen() async throws {

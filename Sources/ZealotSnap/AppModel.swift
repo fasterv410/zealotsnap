@@ -136,10 +136,9 @@ final class AppModel {
         )
         session.onMove = { [weak self, weak session] in
             guard let self, let session else { return }
-            chime()
             copy(session, message: Self.copied)
         }
-        chime()
+        if Self.isSoundOn { playSound() }
         copy(session, message: Self.copied)
         return session
     }
@@ -147,10 +146,6 @@ final class AppModel {
     static let soundKey = "playsSound"
 
     private static var isSoundOn: Bool { UserDefaults.standard.object(forKey: soundKey) as? Bool ?? true }
-
-    private func chime() {
-        if Self.isSoundOn { playSound() }
-    }
 
     /// The sound macOS plays for its own screenshots. The file is not a public API, so there is a fallback.
     static func captureSound() -> NSSound? {
