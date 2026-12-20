@@ -314,6 +314,22 @@ import Testing
         #expect(plays == 2, "turned off in settings")
     }
 
+    @Test func outputStaysAwakeOnlyWhileTheOverlayIsOpen() async throws {
+        UserDefaults.standard.removeObject(forKey: AppModel.soundKey)
+        defer { UserDefaults.standard.removeObject(forKey: AppModel.soundKey) }
+        var calls: [Bool] = []
+        model.keepOutputAwake = { calls.append($0) }
+        _ = present()
+        await settle()
+        #expect(calls == [true])
+        model.overlay!.onCancel()
+        #expect(calls == [true, false])
+        UserDefaults.standard.set(false, forKey: AppModel.soundKey)
+        _ = present()
+        await settle()
+        #expect(calls == [true, false], "silent when the sound is off")
+    }
+
     @Test func moveToolDragsTheFrameEvenFromAnAnnotation() throws {
         let view = present()
         drag(CGPoint(x: 100, y: 120), CGPoint(x: 300, y: 270), in: view)

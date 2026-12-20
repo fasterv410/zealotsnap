@@ -31,6 +31,9 @@ final class AppModel {
     @ObservationIgnored private var windows: [String: NSWindow] = [:]
     /// Set in `start`, so tests stay silent.
     @ObservationIgnored var playSound: () -> Void = {}
+    /// Bluetooth headphones sleep when nothing plays and would swallow the short capture sound while waking up,
+    /// so silence plays while the overlay is open.
+    @ObservationIgnored var keepOutputAwake: (Bool) -> Void = { _ in }
 
     /// Everything that encodes or touches History runs here in order, so the last save of a Capture wins
     /// and closing the overlay can wait for the clipboard.
@@ -51,6 +54,10 @@ final class AppModel {
             sound?.stop()
             sound?.play()
         }
+        let silence = Self.captureSound()
+        silence?.volume = 0
+        silence?.loops = true
+        keepOutputAwake = { _ = $0 ? silence?.play() : silence?.stop() }
         try? FileManager.default.removeItem(at: Self.dragFolder)
         hotKey = HotKey { [weak self] in self?.capture() }
         activateShortcut()
@@ -116,6 +123,8 @@ final class AppModel {
         self.overlay = overlay
         isClosing = false
         overlay.show()
+        // After the overlay is on screen, as starting the output takes a moment.
+        DispatchQueue.main.async { if self.overlay != nil, Self.isSoundOn { self.keepOutputAwake(true) } }
     }
 
     private func take(_ selection: CGRect, from display: FrozenDisplay) -> EditSession? {
@@ -137,8 +146,10 @@ final class AppModel {
 
     static let soundKey = "playsSound"
 
+    private static var isSoundOn: Bool { UserDefaults.standard.object(forKey: soundKey) as? Bool ?? true }
+
     private func chime() {
-        if UserDefaults.standard.object(forKey: Self.soundKey) as? Bool ?? true { playSound() }
+        if Self.isSoundOn { playSound() }
     }
 
     /// The sound macOS plays for its own screenshots. The file is not a public API, so there is a fallback.
@@ -207,6 +218,7 @@ final class AppModel {
     private func closeOverlay() {
         overlay?.close()
         overlay = nil
+        keepOutputAwake(false)
         isClosing = false
     }
 
