@@ -295,6 +295,20 @@ import Testing
         #expect(pixel(try saved(), 0, 0) == expected(200, 240))
     }
 
+    @Test func soundPlaysWhenTheMouseIsReleased() throws {
+        var plays = 0
+        model.playSound = { plays += 1 }
+        #expect(AppModel.captureSound() != nil)
+        let view = present()
+        #expect(plays == 0)
+        drag(CGPoint(x: 100, y: 120), CGPoint(x: 300, y: 270), in: view)
+        #expect(plays == 1)
+        dragFrame(from: CGPoint(x: 200, y: 200), by: CGSize(width: 20, height: 10), in: view)
+        #expect(plays == 2, "moving the frame captures again")
+        model.overlay!.session!.add(.box(CGRect(x: 10, y: 10, width: 50, height: 50)))
+        #expect(plays == 2)
+    }
+
     @Test func moveToolDragsTheFrameEvenFromAnAnnotation() throws {
         let view = present()
         drag(CGPoint(x: 100, y: 120), CGPoint(x: 300, y: 270), in: view)

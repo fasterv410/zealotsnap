@@ -29,6 +29,8 @@ final class AppModel {
     @ObservationIgnored private var purgeTimer: Timer?
     @ObservationIgnored private let hud = HUD()
     @ObservationIgnored private var windows: [String: NSWindow] = [:]
+    /// Set in `start`, so tests stay silent.
+    @ObservationIgnored var playSound: () -> Void = {}
 
     /// Everything that encodes or touches History runs here in order, so the last save of a Capture wins
     /// and closing the overlay can wait for the clipboard.
@@ -44,6 +46,11 @@ final class AppModel {
     // MARK: Lifecycle
 
     func start() {
+        let sound = Self.captureSound()
+        playSound = {
+            sound?.stop()
+            sound?.play()
+        }
         try? FileManager.default.removeItem(at: Self.dragFolder)
         hotKey = HotKey { [weak self] in self?.capture() }
         activateShortcut()
@@ -120,10 +127,18 @@ final class AppModel {
         )
         session.onMove = { [weak self, weak session] in
             guard let self, let session else { return }
+            playSound()
             copy(session, message: Self.copied)
         }
+        playSound()
         copy(session, message: Self.copied)
         return session
+    }
+
+    /// The sound macOS plays for its own screenshots. The file is not a public API, so there is a fallback.
+    static func captureSound() -> NSSound? {
+        let path = "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/system/Screen Capture.aif"
+        return NSSound(contentsOfFile: path, byReference: true) ?? NSSound(named: "Tink")
     }
 
     private static let copied = "Copied. Press esc, then paste"
